@@ -3,7 +3,7 @@
 User-facing **Catalog** calls for rendering the store in your game/site. Designed for
 high-load user traffic; no authorization required, optional user JWT returns personalized
 data (user-specific limits, active promotions).
-Verified via the official Xsolla MCP on 2026-06-11.
+Verified via the Xsolla Docs MCP on 2026-06-11.
 
 **Never build a storefront on Admin calls** — they are rate-limited and not intended for
 user traffic. Source: [Basic purchase flow](https://developers.xsolla.com/api/catalog/virtual-items-currency-admin/admin-create-virtual-item#section/Basic-purchase-flow).

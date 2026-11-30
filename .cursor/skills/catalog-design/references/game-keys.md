@@ -1,7 +1,7 @@
 # Game keys: selling a game (or DLC) via keys
 
 Admin setup and selling flow for the **game keys archetype** (selling a game/DLC for
-external platforms or DRM-free). Endpoints verified via the official Xsolla MCP on 2026-06-11.
+external platforms or DRM-free). Endpoints verified via the Xsolla Docs MCP on 2026-06-11.
 
 Key properties of this archetype: purchased keys are delivered to the user **by email**,
 so user authentication and webhooks are **optional**. They become required only for
