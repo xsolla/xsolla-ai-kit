@@ -6,17 +6,31 @@ held before the first write; target 100%).
 
 ## How intake works
 
-After reading the description, every field is in one of three states:
+Read the [onboarding intake](onboarding-intake.md) before asking questions. Combine its
+confirmed answers with the conversation; every field is in one of four states:
 
 | State | Meaning | Action |
 |---|---|---|
-| **Stated** | Explicit in the description | Record. Never re-ask. |
+| **Stated** | Explicit in the description, a publisher answer, confirmed onboarding intake, or the publisher's own store listing | Record its source. Never re-ask. |
 | **Inferred** | Derivable with confidence ("mobile gacha RPG" → `mobile`) | Record with provenance; confirm in the plan, not in a turn. |
 | **Missing** | Neither | Ask. |
+| **Conflicting** | Recorded answer disagrees with the request or discovery, without an explicit correction | Ask only which value is intended. |
 
-Only Missing required fields generate questions, and they go in **one batch**, grouped by
+Only Missing required fields and unresolved conflicts generate questions, in **one batch**, grouped by
 section. Optional fields are never asked; they take defaults and the plan says so.
 Confirming inferences in bulk at the plan is what keeps turns-to-approval low.
+
+**Read the publisher's own store listing first.** A link to the game's App Store, Google
+Play or Steam page answers most of section A: name, platforms, developer, description, icon
+and screenshots. Use only the recorded `store_url` or a link the publisher gave; never
+search for the game by name. With no link, ask for one in the batch. Its art and text go
+in the brief and show in the plan with the listing as their source; the plan's yes covers
+them. Its in-app prices inform a proposal, never the catalog.
+
+**Respect delegation.** After "decide for me" or "you choose", pick the preset, layout,
+visual treatment and draft copy (from stated facts only) yourself and show them in the
+plan. Prices, catalog contents, dates and anything commercial are never delegated by
+default.
 
 **Guessing rule.** Infer structure freely — page count, block choice, layout. Never invent
 **facts**: prices, currency codes, item names, studio name, game content. A wrong price is
@@ -28,16 +42,17 @@ worse than a question.
 |---|---|---|---|---|
 | `game_name` | ✅ | — | none | Feeds landing name, hero copy, slug. |
 | `game_genre` | ✅ | often | none | Drives block selection and tone. |
-| `studio_name` | ⬜ | ✕ | omit from footer | Never invent. |
-| `art_direction` | ⬜ | often | from genre | "dark sci-fi", "cozy pixel". Feeds theme. |
-| `logo_asset` | ⬜ | ✕ | text wordmark | Local file path. |
-| `key_art` | ⬜ | ✕ | flat colour hero | Absence is expected — the premise is publishers with no assets. |
+| `studio_name` | ⬜ | ✕ | developer on the store listing, else omit from footer | Never invent. |
+| `art_direction` | ⬜ | often | from the listing's art, else from genre | "dark sci-fi", "cozy pixel". Feeds theme. |
+| `logo_asset` | ⬜ | ✕ | listing's app icon once the publisher confirmed its use, else text wordmark | Local file path or the icon. |
+| `key_art` | ⬜ | ✕ | listing's screenshots or art once the publisher confirmed their use, else gradients in the game's palette | Never a flat colour hero. |
 
 ## B. Audience and platform
 
 | Field | Req | Inferable | Default | Notes |
 |---|---|---|---|---|
-| `platform` | ✅ | usually | none | `mobile`/`pc`/`console`/`cross-platform`. **Selects the archetype** — highest-leverage field. |
+| `platform` | ✅ | usually | none | Any of `mobile`, `pc`, `console`, `web`; a cross-platform game lists each one. **Selects the archetype** — highest-leverage field. |
+| `lifecycle` | ✅ | usually | none | `launch` (not released yet, or a pre-order), `live-service` (regular updates, events or a season), or `evergreen`. Infer it from the store listing and confirm it in the plan. Selects the preset with `platform`. |
 | `primary_regions` | ⬜ | ✕ | global | Informs languages and currency, not geo-restrictions (out of scope). |
 | `audience_note` | ⬜ | often | omit | Tone only. |
 
@@ -65,11 +80,12 @@ structure. Collect groups first, items only as their contents.
 
 | Field | Req | Inferable | Default | Notes |
 |---|---|---|---|---|
-| `catalog_exists` | ✅ | ✕ | none | If no, stop — seeding is a prerequisite, not part of this run. |
+| `catalog_exists` | ✅ | ✕ | none | Yes when the project has the catalog, or when `catalog-design`'s pending proposal creates it under the same yes. Otherwise stop — seeding is a prerequisite, not part of this run. |
 | `groups[]` | ✅ | partly | read from catalog | Each: `external_id`, `type` (`bundle`/`virtual_good`/`virtual_currency`), `placement` (`featured`/`primary`/`secondary`). |
 | `group_order` | ✅ | ✅ | catalog order | Section order down the page. |
 | `featured_group` | ⬜ | ✅ | first group | Gets the `featured` card layout. |
 | `real_currency` | ⬜ | ✕ | read from catalog | Display only; the catalog owns the value. |
+| `liveops` | ⬜ | ✕ | read from the project | Promo codes, reward chains and offer chains with `is_enabled: true`, or created and activated by `catalog-design`'s pending proposal under the same yes; each adds its block. |
 
 ### Translating a description into groups
 
@@ -89,10 +105,12 @@ thing.
 
 ### Never
 
-- **Invent prices, item names or currency codes.** Read them from the catalog. A named
-  group that does not exist is a Missing field, not a thing to create.
-- **Create catalog entities**, even when convenient. If the catalog is thin, say so and
-  point at the catalog skill.
+- **Invent prices, item names or currency codes.** Read them from the catalog, or from
+  `catalog-design`'s pending proposal that the same yes approves. A named group that is
+  in neither is a Missing field, not a thing to create.
+- **Create catalog entities**, even when convenient. If the catalog is thin or has no
+  offers, limits, rewards or promo codes, say so and point at `catalog-design`, which
+  proposes them.
 
 ## E. Pages
 
@@ -118,22 +136,22 @@ Part of completeness. Absent → hard stop before any write.
 | Field | Source |
 |---|---|
 | `merchant_id` | `xsolla config list` |
-| `project_id` | `xsolla config list` — must be non-zero and in the approved test context |
+| `project_id` | `xsolla config list` — must be non-zero |
 | `slug` | Proposed from `game_name`, confirmed in the plan |
-| `auth_ok` | `xsolla auth status` — non-expired token |
+| `auth_ok` | `xsolla auth list-account --json` — an active, unexpired Publisher login |
 
 ## Completeness gate
 
 Before handing the brief to `shop-builder-assembly`, all must hold:
 
-1. Every ✅ field is Stated or Inferred — none Missing.
+1. Every ✅ field is Stated or Inferred — none Missing or Conflicting.
 2. Every inferred field is surfaced with its provenance.
 3. `auth_ok` true, `project_id` non-zero.
 4. The normalized brief passes the shared assembly validator.
 
 Fail any → do not hand off; report which gate failed.
 
-Backup, target allowlisting, plan confirmation and every write are downstream gates owned
+Backup, preflight, plan confirmation and every write are downstream gates owned
 by `shop-builder-assembly`. Do not duplicate them here.
 
 Log the filled/required ratio at the gate. That log *is* the intake-completeness metric.

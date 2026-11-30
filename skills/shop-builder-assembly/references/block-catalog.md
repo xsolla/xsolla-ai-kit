@@ -36,11 +36,11 @@ Inventory reconciliation is still open.
 | Cards | `bento-grid` | Display flexible game/shop feature cards; use for three or more scannable benefits. | Card copy, images, actions, layout, and alignment. | Exported |
 | Promo slider | `promoSlider` | Rotate promotional banners and actions; use for several current campaigns or featured offers. | Slides with image, title, description, action target, and optional platform/email links. | Exported |
 | Description | `description` | Explain the game or offer with text and images; use when context improves purchase confidence. | Approved localized copy, images, links, and horizontal/vertical layout. | Exported |
-| Promo codes | `promocodes` | Let users apply promo codes or coupons; use only when matching project promotions exist. | Configured promo/coupon campaign, instructions, labels, and optional reviewed JS. | Exported |
+| Promo codes | `promocodes` | Let users apply promo codes or coupons; use only when matching project promotions exist (`catalog.liveops`: `promo_codes`). | Configured promo/coupon campaign, instructions, labels, and optional reviewed JS. | Exported |
 | Game editions | `packs` | Compare game editions or packs and their benefits; use when selling multiple editions. The UI labels this template **Game packs**. | Edition SKUs, names, benefits, prices/actions, images, and recommended-edition choice. | Exported |
 | Store | `newStore` | Sell keys, virtual items, bundles, and currency packages in catalog sections. | Same-project group IDs and types, localized section titles, card layouts, and login behavior. | Exported |
-| Reward system | `rewards` | Display a configured reward chain and value points; use for an active loyalty program. | Reward-chain identifier/configuration, labels, and optional reviewed custom content. | Exported |
-| Offer chain | `sb-offer-chain` via `federated` | Display sequential free or paid offers; use when an active offer chain exists. | Offer-chain identifier, availability rules, item media, and authenticated purchase/claim setup. | Exported |
+| Reward system | `rewards` | Display a configured reward chain and value points; use for an active reward system (`catalog.liveops`: `reward_chain`). | Reward-chain identifier/configuration, labels, and optional reviewed custom content. | Exported |
+| Offer chain | `sb-offer-chain` via `federated` | Display sequential free or paid offers; use when an active offer chain exists (`catalog.liveops`: `offer_chain`). | Offer-chain identifier, availability rules, item media, and authenticated purchase/claim setup. | Exported |
 | Social media widgets | `embed` | Embed supported social channels; use when community content is actively maintained. | Supported service, page/channel URL or widget configuration, display type, and theme. | Exported |
 | FAQs | `faq` | Answer common purchase, delivery, account, and support questions. | Approved localized question/answer pairs and optional reviewed JS. | Exported |
 | Custom code | `html` | Add functionality unavailable in standard blocks; use only after security and maintainability review. | Reviewed HTML, CSS, and JS for all locales. | Exported |
@@ -68,12 +68,52 @@ contracts before presets may use them.
 | Offerwall | `offerwall-block` via `federated` | Not listed on the authoritative Blocks page; exported contract observed. |
 | Daily rewards | `sb-daily-reward` via `federated` | Not listed on the authoritative Blocks page; exported contract observed. |
 | Single Offer Block | `single-offer-block` | Not listed on the authoritative Blocks page. |
+| Quests | `_quest-platform_quests-block` via `federated` | Not on the Blocks page; operations-only contract exported (`questIds`, `maxQuests`, `overrides`, `layout`, `editorPreview`, `translations`), not used by any preset. |
 
 The current exports explain the older CLI names: the multi-page `topup` template uses
 `lead`, and externally delivered blocks use `federated` with their effective module in
 `values.blockId`. The `store` landing still uses `leadGameSales`. Treat these as
 landing/runtime distinctions, not interchangeable aliases. Remaining CLI discovery
 and versioning issues are still open.
+
+## Redesigned blocks
+
+A new site has `features.redesign` on, and its pages are made of redesigned blocks:
+`federated` blocks whose `values.blockId` starts with `_site-builder-classic_`. Each
+stands for a native module, and the plan, the brief and the presets keep the native
+name. `scripts/redesigned_blocks.py` holds the table.
+
+| Redesigned block | Stands for |
+| --- | --- |
+| `header` | `header` |
+| `lead-gs` (default page), `lead` (store page) | `leadGameSales` |
+| `store` | `newStore` |
+| `faq` | `faq` |
+| `footer-v3` | `footer` |
+| `game-packs` | `packs` |
+| `description` | `description` |
+| `card-grid` | `bento-grid` |
+| `gallery` | `gallery` |
+| `system-requirements` | `requirements` |
+| `news` | `news` |
+| `promocode` | `promocodes` |
+| `reward-chains` | `rewards` |
+| `sb-offer-chain`, `sb-daily-reward`, `sidebar` | the same name |
+| `offerwall` | `offerwall-block` |
+
+- They keep their data in another shape: settings in `values.internalBlockValues`,
+  content in `values.resources`. A native patch does not fit them. Shop Builder has no
+  schema for them and takes any patch, so a script checks the shape before it writes.
+- Only a page type adds them. `add-page` with no type seeds header, hero, description,
+  game packs, card grids, gallery, system requirements, FAQ and footer, and no store.
+  `add-page --type topup` seeds header, hero, five stores, daily reward, offer chain,
+  reward chains, promo code, social quests, offerwall, FAQ and footer. Assembly makes a
+  store page with that type and keeps the store with the most sections.
+- Written today: block order and removals, and a store's catalog sections (group, item
+  type and layout of its first sections; the rest are dropped). Not written yet: header
+  links, texts, images and FAQ questions. Those go to `needs_human`.
+- Hero, Fast Login, Promo slider, Social media widgets, Custom code and Social quests
+  have no redesigned twin and are added as native blocks.
 
 ## Safe use rule
 

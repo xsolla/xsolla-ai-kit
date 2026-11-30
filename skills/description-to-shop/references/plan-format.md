@@ -11,9 +11,7 @@ validates.
   "version": 1,
   "project": {
     "merchant_id": 12345,
-    "project_id": 67890,
-    "environment": "test",
-    "test_project_acknowledged": true
+    "project_id": 67890
   },
   "game": { "name": "Tidepool", "platforms": ["mobile"], "lifecycle": "launch" },
   "site": {
@@ -37,14 +35,15 @@ validates.
 }
 ```
 
-Use real values discovered from the selected test project; never copy the example IDs.
+Use real values discovered from the CLI's project; never copy the example IDs.
 Raise uncertainty in conversation before serializing — do not add unofficial fields to
 the shared contract.
 
 ## Rules
 
 1. Every required field is stated, safely inferred, or explicitly answered.
-2. Every catalog mapping exists in the same project.
+2. Every catalog mapping exists in the same project, or is in `catalog-design`'s pending
+   proposal under the same yes.
 3. `sources` records the description and any publisher answers.
 4. The shared validator passes.
 5. No Shop Builder write and no separate approval happens in this skill.
