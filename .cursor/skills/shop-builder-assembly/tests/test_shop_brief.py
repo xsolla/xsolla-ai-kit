@@ -33,8 +33,9 @@ preflight = load_module("preflight", ROOT / "scripts" / "preflight.py")
 backup_shop = load_module("backup_shop", ROOT / "scripts" / "backup_shop.py")
 
 LAYOUT_WARNING = (
-    "The common layout needs a newer Xsolla CLI, so the site is built without it. A "
-    "site without the common layout won't open in the Editor, Publish or private preview."
+    "The Xsolla CLI can't add the common layout to a site, so the site is built without "
+    "it. A site without the common layout won't open in the Editor, Publish or private "
+    "preview."
 )
 
 
@@ -127,15 +128,15 @@ class ShopBriefTests(unittest.TestCase):
         self.assertNotIn(warning, render_plan.build_plan(brief, already_there)["warnings"])
 
     def test_new_site_on_cli_without_create_block_warns_in_the_plan(self) -> None:
-        plan = render_plan.build_plan(self.brief, has_create_block=False)
+        plan = render_plan.build_plan(self.brief, can_create_layout=False)
         self.assertIn(LAYOUT_WARNING, plan["warnings"])
         self.assertNotEqual(
-            render_plan.build_plan(self.brief, has_create_block=True)["confirmation_id"],
+            render_plan.build_plan(self.brief, can_create_layout=True)["confirmation_id"],
             plan["confirmation_id"],
         )
 
     def test_new_site_on_cli_with_create_block_has_no_layout_warning(self) -> None:
-        plan = render_plan.build_plan(self.brief, has_create_block=True)
+        plan = render_plan.build_plan(self.brief, can_create_layout=True)
         self.assertNotIn(LAYOUT_WARNING, plan["warnings"])
 
     def test_existing_site_with_common_layout_has_no_layout_warning(self) -> None:
@@ -146,7 +147,7 @@ class ShopBriefTests(unittest.TestCase):
         }
         modules = {"side-id": "side-by-side-layout", "common-id": "common-layout"}
         plan = render_plan.build_plan(
-            self.brief, site, has_create_block=False, module_of=modules.get
+            self.brief, site, can_create_layout=False, module_of=modules.get
         )
         self.assertNotIn(LAYOUT_WARNING, plan["warnings"])
 
@@ -154,7 +155,7 @@ class ShopBriefTests(unittest.TestCase):
         site = {"pages": [], "layouts": ["side-id"], "blocks": ["side-id"]}
         modules = {"side-id": "side-by-side-layout"}
         plan = render_plan.build_plan(
-            self.brief, site, has_create_block=False, module_of=modules.get
+            self.brief, site, can_create_layout=False, module_of=modules.get
         )
         self.assertIn(LAYOUT_WARNING, plan["warnings"])
 
@@ -348,7 +349,7 @@ class ShopBriefTests(unittest.TestCase):
             mock.patch.object(
                 preflight, "run_json", side_effect=[config, accounts, {}, {}]
             ) as run_json,
-            mock.patch.object(preflight, "cli_has_command", return_value=True),
+            mock.patch.object(preflight, "cli_can_create_layout", return_value=True),
             contextlib.redirect_stdout(stdout),
         ):
             self.assertEqual(0, preflight.main())
@@ -459,8 +460,92 @@ class ShopBriefTests(unittest.TestCase):
                     ):
                         backup_shop.run_json("shopbuilder", "get-landing", "--slug", "shop")
 
+    def test_backup_failed_login_keeps_the_cli_error_that_led_to_it(self) -> None:
+        unauthenticated = mock.Mock(
+            returncode=1, stderr="authentication required for this command.", stdout=""
+        )
+        for outcome in (
+            mock.Mock(returncode=1, stderr="", stdout=""),
+            subprocess.TimeoutExpired(["xsolla", "auth", "login"], 45),
+        ):
+            with self.subTest(outcome=type(outcome).__name__):
+                with (
+                    mock.patch.dict(
+                        backup_shop.RUN_AUTH, {"logged_in": False, "context": BACKUP_CONTEXT}
+                    ),
+                    mock.patch.object(
+                        backup_shop.subprocess,
+                        "run",
+                        side_effect=[unauthenticated, outcome, outcome],
+                    ),
+                    mock.patch.object(backup_shop.time, "sleep"),
+                ):
+                    with self.assertRaises(RuntimeError) as caught:
+                        backup_shop.run_json("shopbuilder", "get-landing", "--slug", "shop")
+                message = str(caught.exception)
+                self.assertIn("run `xsolla auth login` in their own terminal", message)
+                self.assertIn("authentication required for this command.", message)
+
+    def test_backup_retries_a_missing_bootstrap_cookie_without_a_login(self) -> None:
+        missing_cookie = mock.Mock(returncode=1, stderr=MISSING_COOKIE_ERROR, stdout="")
+        succeeded = mock.Mock(returncode=0, stderr="", stdout='{"ok":true}')
+        with (
+            mock.patch.dict(
+                backup_shop.RUN_AUTH, {"logged_in": False, "context": BACKUP_CONTEXT}
+            ),
+            mock.patch.object(
+                backup_shop.subprocess,
+                "run",
+                side_effect=[missing_cookie, missing_cookie, succeeded],
+            ) as run,
+            mock.patch.object(backup_shop.time, "sleep") as sleep,
+        ):
+            self.assertEqual(
+                {"ok": True},
+                backup_shop.run_json("shopbuilder", "get-landing", "--slug", "shop"),
+            )
+            self.assertFalse(backup_shop.RUN_AUTH["logged_in"])
+        self.assertEqual(3, run.call_count)
+        self.assertEqual([mock.call(5), mock.call(10)], sleep.call_args_list)
+
+    def test_backup_stops_without_a_login_when_the_bootstrap_keeps_failing(self) -> None:
+        # Exit code 10 alone would start a login; a bootstrap failure never does.
+        for returncode in (1, backup_shop.CLI_EXIT_AUTH):
+            failed = mock.Mock(returncode=returncode, stderr=MISSING_COOKIE_ERROR, stdout="")
+            with self.subTest(returncode=returncode):
+                with (
+                    mock.patch.dict(
+                        backup_shop.RUN_AUTH, {"logged_in": False, "context": BACKUP_CONTEXT}
+                    ),
+                    mock.patch.object(
+                        backup_shop.subprocess, "run", side_effect=[failed] * 4
+                    ) as run,
+                    mock.patch.object(backup_shop.time, "sleep") as sleep,
+                ):
+                    with self.assertRaises(RuntimeError) as caught:
+                        backup_shop.run_json("shopbuilder", "get-landing", "--slug", "shop")
+                    self.assertFalse(backup_shop.RUN_AUTH["logged_in"])
+                message = str(caught.exception)
+                self.assertIn(MISSING_COOKIE_ERROR, message)
+                self.assertIn("made no change, so it is safe to rerun", message)
+                self.assertIn("runs `xsolla auth login` in their own terminal first", message)
+                self.assertEqual(4, run.call_count)
+                self.assertNotIn(
+                    ["xsolla", "auth", "login"],
+                    [call.args[0] for call in run.call_args_list],
+                )
+                self.assertEqual(
+                    [mock.call(5), mock.call(10), mock.call(20)], sleep.call_args_list
+                )
+
 
 BACKUP_CONTEXT = {"merchant_id": 100, "project_id": 200, "sandbox": False}
+# The CLI error of issue #105, as the live run printed it.
+MISSING_COOKIE_ERROR = (
+    "auto-bootstrapping publisher session from stored token: publisher session "
+    "bootstrap did not yield a pa-v4-token or ps2[user_session] cookie "
+    "(final URL: https://publisher.xsolla.com/)"
+)
 
 
 

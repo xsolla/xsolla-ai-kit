@@ -25,7 +25,7 @@ if SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, SCRIPTS_DIR)
 
 import cli_environment
-from preflight import LAYOUT_SKIPPED, cli_has_command
+from preflight import LAYOUT_SKIPPED, cli_can_create_layout
 from render_plan import (
     COMMON_LAYOUT,
     CUSTOM_CODE_WARNING,
@@ -37,11 +37,20 @@ from render_plan import (
     effective_module,
     load_approved_plan,
     load_run_report,
+    logical_module,
+    new_page_type,
     page_path,
+    preferred_blocks,
     require_header_source,
-    site_block_ids,
     structure_data,
     structure_hash,
+)
+from redesigned_blocks import (
+    has_twin,
+    is_redesigned,
+    store_problem,
+    store_section_patches,
+    store_sections,
 )
 from validate_shop_brief import VERIFIED_BLOCK_MODULES, load_brief, validate
 from block_ops import (
@@ -73,16 +82,26 @@ LOGIN_TIMEOUT_SECONDS = 45
 LOGIN_RETRY_DELAY_SECONDS = 5
 # `xsolla` exits with 10 when the API answers HTTP 401 or 403.
 CLI_EXIT_AUTH = 10
-AUTH_FAILURE_MARKERS = (
-    "authentication required",
-    "publisher session bootstrap did not yield",
+AUTH_FAILURE_MARKERS = ("authentication required",)
+# The CLI starts a Publisher session before it sends the request, so a command that
+# fails there made no change. It is retried with backoff and never starts a login.
+BOOTSTRAP_FAILURE_MARKERS = (
+    "publisher session bootstrap",
     "auto-bootstrapping publisher session",
+)
+BOOTSTRAP_STOPPED = (
+    ". The Publisher session did not start after "
+    f"{len(SESSION_BOOTSTRAP_RETRY_DELAYS)} retries, and no login was started. The "
+    "failed command made no change, so it is safe to rerun. The user runs "
+    "`xsolla auth login` in their own terminal first—never copy a browser PA token"
 )
 # A run logs in at most once, and only after the CLI reports an auth failure.
 # `context` is the merchant, project and sandbox setting that main() verified;
 # `xsolla auth login` can write token claims into the CLI config, so it is
 # re-checked after the login.
 RUN_AUTH: dict = {"logged_in": False, "context": None}
+# The first two words of every command run_json started, in order.
+RUN_COMMANDS: list[tuple[str, ...]] = []
 # The run's progress once its writes began: pages and blocks it created, recorded as
 # each is created, so a run that stops partway reports them and a rerun under the same
 # yes knows they are this assembly's.
@@ -156,8 +175,8 @@ def login_once(detail: str) -> None:
     if RUN_AUTH["logged_in"]:
         raise RuntimeError(
             "authentication still fails after this run's one `xsolla auth login`. "
-            "The failed command made no change, so it is safe to rerun once the user "
-            "has run `xsolla auth login` in their own terminal. CLI error: "
+            "The failed command made no change, so it is safe to rerun. The user "
+            "runs `xsolla auth login` in their own terminal first. CLI error: "
             + detail
         )
     approved = RUN_AUTH["context"]
@@ -166,7 +185,10 @@ def login_once(detail: str) -> None:
             "authentication failed before the CLI context was verified: " + detail
         )
     RUN_AUTH["logged_in"] = True
-    refresh_supported_login()
+    try:
+        refresh_supported_login()
+    except RuntimeError as exc:
+        raise RuntimeError(f"{exc}. CLI error: {detail}") from None
     current = cli_context(run_json("config", "list"))
     changed = [
         f"{key} {approved[key]!r} -> {current[key]!r}"
@@ -183,11 +205,17 @@ def login_once(detail: str) -> None:
         )
 
 
+def read_only(command: tuple[str, ...]) -> bool:
+    """Return whether an `xsolla` command only reads: `config list`, `get-*`, `list-*`."""
+    return command == ("config", "list") or command[-1].startswith(("get-", "list-"))
+
+
 def run_json(*args: str) -> object:
     if any(arg == "--force" or arg.startswith("--force=") for arg in args):
         raise RuntimeError("--force is prohibited in Shop Builder assembly")
     command = cli_environment.command(*args, "--json")
-    rate_limit_attempt = 0
+    RUN_COMMANDS.append(args[:2])
+    bootstrap_attempt = 0
     while True:
         # The CLI writes UTF-8; without an explicit encoding Windows decodes with
         # the ANSI code page and loses the output.
@@ -201,23 +229,15 @@ def run_json(*args: str) -> object:
             or (result.stdout or "").strip()
             or f"exit code {result.returncode}"
         )
-        retryable_bootstrap_limit = (
-            "publisher session bootstrap" in detail and "HTTP 429" in detail
-        )
-        if retryable_bootstrap_limit and rate_limit_attempt < len(
-            SESSION_BOOTSTRAP_RETRY_DELAYS
-        ):
-            time.sleep(SESSION_BOOTSTRAP_RETRY_DELAYS[rate_limit_attempt])
-            rate_limit_attempt += 1
-            continue
+        if any(marker in detail for marker in BOOTSTRAP_FAILURE_MARKERS):
+            if bootstrap_attempt < len(SESSION_BOOTSTRAP_RETRY_DELAYS):
+                time.sleep(SESSION_BOOTSTRAP_RETRY_DELAYS[bootstrap_attempt])
+                bootstrap_attempt += 1
+                continue
+            raise RuntimeError(f"{' '.join(args)} failed: {detail}" + BOOTSTRAP_STOPPED)
         if auth_failure(result.returncode, detail):
             login_once(detail)
             continue
-        if "publisher session bootstrap" in detail:
-            detail += (
-                "; refresh the supported Publisher login with `xsolla auth login` "
-                "and rerun—never copy a browser PA token"
-            )
         raise RuntimeError(f"{' '.join(args)} failed: {detail}")
     stdout = result.stdout or ""
     stderr = (result.stderr or "").strip() or "no stderr output"
@@ -284,30 +304,47 @@ def site_block_module(slug: str, block_id: str) -> object:
 def ensure_common_layout(slug: str) -> str | None:
     """Attach the site layout after pages so template headers/footers survive.
 
-    Returns None when the site has no layout and the CLI has no create-block: the
-    step is skipped and the site is built without it.
+    Returns None when the site has no layout and the CLI's create-block refuses the
+    module (`list-block-modules` lists it under ``cannotCreate``): the step is
+    skipped and the site is built without it.
     """
-    layout_id = common_layout_id(
-        structure(slug), lambda block_id: site_block_module(slug, block_id)
-    )
+
+    def module_of(block_id: str) -> object:
+        return site_block_module(slug, block_id)
+
+    current = structure(slug)
+    layout_id = common_layout_id(current, module_of)
     if layout_id is not None:
         return layout_id
-    if not cli_has_command("shopbuilder", "create-block"):
+    if not cli_can_create_layout(run_json):
         print(LAYOUT_SKIPPED, file=sys.stderr)
         return None
-    created = data(
-        run_json("shopbuilder", "create-block", "--slug", slug, "--block", COMMON_LAYOUT)
+    # create-block places a block through a page, so the layout needs one to exist.
+    page_id = next(
+        (
+            page.get("_id")
+            for page in current["pages"]
+            if isinstance(page, dict) and isinstance(page.get("_id"), str)
+        ),
+        None,
     )
-    block = created.get("block") if isinstance(created, dict) else None
-    block_id = block.get("_id") if isinstance(block, dict) else None
-    if not isinstance(block_id, str):
-        raise RuntimeError("create-block returned no layout block ID")
-    saved = structure(slug)
-    if block_id not in saved.get("layouts", []) or block_id not in site_block_ids(
-        saved.get("blocks")
-    ):
+    if page_id is None:
+        raise RuntimeError("the common layout needs a page, and the site has none")
+    run_json(
+        "shopbuilder",
+        "create-block",
+        "--slug",
+        slug,
+        "--page-id",
+        page_id,
+        "--module",
+        COMMON_LAYOUT,
+    )
+    # Read it back by module: the command's answer has no documented shape.
+    layout_id = common_layout_id(structure(slug), module_of)
+    if layout_id is None:
         raise RuntimeError("created common layout is missing from the saved structure")
-    return block_id
+    return layout_id
 
 
 def page_for_path(value: dict, path: str) -> dict | None:
@@ -1047,8 +1084,10 @@ def verification_summary(plan: dict, applied: list[dict]) -> list[dict]:
 def run_block_operations(
     slug: str, landing_id: str, plan: dict, refs: dict | None = None
 ) -> tuple[list[dict], dict]:
-    """Apply, then verify. Any failure becomes a partial-apply RuntimeError."""
+    """Apply, then verify. A failure becomes a partial-apply RuntimeError, unless the
+    run is known to have stopped before its first write."""
     refs = refs if refs is not None else {}
+    first_command = len(RUN_COMMANDS)
     try:
         applied = apply_block_operations(slug, landing_id, plan, refs)
         after = structure(slug)
@@ -1061,6 +1100,13 @@ def run_block_operations(
         if problems:
             raise RuntimeError("verification failed: " + "; ".join(problems))
     except Exception as exc:  # noqa: BLE001 - every failure may follow a write
+        # Say that nothing was written only on proof: commands ran, and all were reads.
+        started = RUN_COMMANDS[first_command:]
+        if started and all(read_only(command) for command in started):
+            raise RuntimeError(
+                "block operations wrote nothing: the run stopped before its first "
+                f"write, so the site is unchanged. Cause: {exc}"
+            ) from exc
         # login_once says a rerun is safe because the failed command wrote nothing; in a
         # multi-step run earlier steps may have, so do not repeat that advice here.
         cause = str(exc).replace(
@@ -1149,7 +1195,7 @@ def reconcile_page(slug: str, landing_id: str, page_plan: dict) -> dict:
     desired = page_plan["blocks"]
     # Only a module this run adds must have a verified contract. A block already on the
     # page, such as a template's own hero, is kept or moved as it is.
-    on_page = {effective_module(block) for block in page.get("blocks", [])}
+    on_page = {logical_module(block) for block in page.get("blocks", [])}
     unverified = sorted(set(desired) - VERIFIED_BLOCK_MODULES - on_page)
     if unverified:
         raise RuntimeError(
@@ -1162,9 +1208,14 @@ def reconcile_page(slug: str, landing_id: str, page_plan: dict) -> dict:
         not isinstance(block, dict) for block in blocks
     ):
         raise RuntimeError("pages[].blocks must contain full block objects")
+    preferred = preferred_blocks(blocks)
     for block in blocks:
-        module = effective_module(block)
-        if module in desired and module not in kept:
+        module = logical_module(block)
+        if (
+            module in desired
+            and module not in kept
+            and preferred.get(module, block.get("_id")) == block.get("_id")
+        ):
             kept.add(module)
         else:
             removals.append(block)
@@ -1185,7 +1236,7 @@ def reconcile_page(slug: str, landing_id: str, page_plan: dict) -> dict:
             "current page requires unconfirmed block removals; back up, re-render, "
             f"and reconfirm the plan ({details})"
         )
-    current_modules = [effective_module(block) for block in blocks]
+    current_modules = [logical_module(block) for block in blocks]
     if not removals and current_modules == desired:
         return {
             "path": page_plan["path"],
@@ -1229,10 +1280,19 @@ def reconcile_page(slug: str, landing_id: str, page_plan: dict) -> dict:
         raise RuntimeError(
             f"page disappeared during reconciliation: {page_plan['path']}"
         )
-    existing = [effective_module(block) for block in page.get("blocks", [])]
+    existing = [logical_module(block) for block in page.get("blocks", [])]
     known_block_ids = {block.get("_id") for block in page.get("blocks", [])}
+    redesigned_page = any(
+        is_redesigned(effective_module(block)) for block in page.get("blocks", [])
+    )
     for module in desired:
         if module not in existing:
+            if redesigned_page and has_twin(module):
+                # The plan leaves such a block out; a native one must not slip in.
+                raise RuntimeError(
+                    f"page {page_plan['path']} is made of Shop Builder's redesigned "
+                    f"blocks and has no {module} block; render the plan again"
+                )
             run_json(
                 "shopbuilder",
                 "add-block",
@@ -1262,7 +1322,7 @@ def reconcile_page(slug: str, landing_id: str, page_plan: dict) -> dict:
         page = page_for_path(structure(slug), page_plan["path"])
         if page is None:
             raise RuntimeError(f"page disappeared during ordering: {page_plan['path']}")
-        modules = [effective_module(block) for block in page.get("blocks", [])]
+        modules = [logical_module(block) for block in page.get("blocks", [])]
         source = modules.index(module)
         if source != destination:
             run_json(
@@ -1281,7 +1341,7 @@ def reconcile_page(slug: str, landing_id: str, page_plan: dict) -> dict:
     final_page = page_for_path(structure(slug), page_plan["path"])
     if final_page is None:
         raise RuntimeError(f"could not read final page {page_plan['path']}")
-    final_modules = [effective_module(block) for block in final_page.get("blocks", [])]
+    final_modules = [logical_module(block) for block in final_page.get("blocks", [])]
     if final_modules != desired:
         raise RuntimeError(
             f"block reconciliation failed for {page_plan['path']}: {final_modules}"
@@ -1357,7 +1417,7 @@ def add_missing_pages(slug: str, page_plans: list[dict]) -> list[str]:
     for page_plan in page_plans:
         if page_for_path(current, page_plan["path"]) is not None:
             continue
-        run_json(
+        command = [
             "shopbuilder",
             "add-page",
             "--slug",
@@ -1366,7 +1426,14 @@ def add_missing_pages(slug: str, page_plans: list[dict]) -> list[str]:
             page_plan["name"],
             "--path",
             page_plan["path"],
+        ]
+        features = current.get("features")
+        page_type = new_page_type(
+            isinstance(features, dict) and features.get("redesign") is True, page_plan
         )
+        if page_type:
+            command += ["--type", page_type]
+        run_json(*command)
         created.append(page_plan["path"])
         current = structure(slug)
         page = page_for_path(current, page_plan["path"])
@@ -1412,6 +1479,16 @@ def ensure_locales(slug: str, desired: list[str]) -> dict:
         "added": added,
         "preserved_extra": sorted(set(final_languages) - set(desired)),
     }
+
+
+REDESIGNED_HEADER = (
+    "the header is one of Shop Builder's redesigned blocks, which assembly doesn't link "
+    "yet; set its links in the Editor"
+)
+REDESIGNED_STORE_SKIPPED = (
+    "The store on {path} wasn't linked to the catalog: {reason}. Set its sections in "
+    "the Editor."
+)
 
 
 def stable_component_id(landing_id: str, page_id: str, target_path: str) -> str:
@@ -1567,12 +1644,25 @@ def apply_navigation(slug: str, landing_id: str, plan: dict) -> list[dict]:
             (
                 block
                 for block in page.get("blocks", [])
-                if effective_module(block) == "header"
+                if logical_module(block) == "header"
             ),
             None,
         )
         if not isinstance(header, dict) or not isinstance(header.get("_id"), str):
             raise RuntimeError(f"page {page_plan['path']} has no header block")
+        if is_redesigned(effective_module(header)):
+            results.append(
+                {
+                    "path": page_plan["path"],
+                    "header_id": header["_id"],
+                    "skipped": REDESIGNED_HEADER,
+                    "needs_human": (
+                        f"The header on {page_plan['path']} keeps the links Shop Builder "
+                        "gave it; set them in the Editor."
+                    ),
+                }
+            )
+            continue
         components = header.get("values", {}).get("components", {})
         right = header.get("values", {}).get("rightComponents", [])
         actual_page_ids = [
@@ -1763,19 +1853,41 @@ def wire_catalog_sections(slug: str, landing_id: str, plan: dict) -> list[dict]:
         page = page_for_path(current, page_plan["path"])
         if page is None:
             raise RuntimeError(f"missing page during catalog wiring: {page_plan['path']}")
+        linked = False
         for block in page.get("blocks", []):
-            if effective_module(block) != "newStore":
+            if logical_module(block) != "newStore":
                 continue
+            linked = True
             block_id = block.get("_id")
             if not isinstance(block_id, str):
                 raise RuntimeError("newStore block has no _id")
-            patches = catalog_patches(block.get("components"), plan["catalog_sections"])
-            actual = [
-                store_section_identity(component)
-                for component in block.get("components", [])
-            ]
-            if actual == desired:
-                patches = []
+            if is_redesigned(effective_module(block)):
+                # Never a partial store: a store that can't take the plan's sections
+                # is left as it is, and the report says so.
+                reason = store_problem(block, plan["catalog_sections"])
+                if reason is not None:
+                    results.append(
+                        {
+                            "path": page_plan["path"],
+                            "block_id": block_id,
+                            "skipped": reason,
+                            "needs_human": REDESIGNED_STORE_SKIPPED.format(
+                                path=page_plan["path"], reason=reason
+                            ),
+                        }
+                    )
+                    continue
+                patches = store_section_patches(block, plan["catalog_sections"])
+            else:
+                patches = catalog_patches(
+                    block.get("components"), plan["catalog_sections"]
+                )
+                actual = [
+                    store_section_identity(component)
+                    for component in block.get("components", [])
+                ]
+                if actual == desired:
+                    patches = []
             if patches:
                 run_json(
                     "shopbuilder",
@@ -1797,9 +1909,16 @@ def wire_catalog_sections(slug: str, landing_id: str, plan: dict) -> list[dict]:
             results.append(
                 {"path": page_plan["path"], "block_id": block_id, "sections": desired}
             )
+        if "newStore" in page_plan.get("blocks", []) and not linked:
+            # Without this the catalog step would report success with nothing linked.
+            raise RuntimeError(
+                f"page {page_plan['path']} has no store block to link the catalog to"
+            )
 
     refreshed = structure(slug)
     for result in results:
+        if "skipped" in result:
+            continue
         page = page_for_path(refreshed, result["path"])
         block = next(
             (
@@ -1811,15 +1930,18 @@ def wire_catalog_sections(slug: str, landing_id: str, plan: dict) -> list[dict]:
         ) if page else None
         if block is None:
             raise RuntimeError("newStore block disappeared during catalog verification")
-        actual = [
-            store_section_identity(component) for component in block.get("components", [])
-        ]
+        if is_redesigned(effective_module(block)):
+            actual = [(*section, True) for section in store_sections(block)]
+        else:
+            actual = [
+                store_section_identity(component)
+                for component in block.get("components", [])
+            ]
         if actual != desired:
             raise RuntimeError(
                 f"catalog reconciliation failed on {result['path']}: {actual}"
             )
     return results
-
 
 def website_slugs(value: object) -> set[str]:
     """Return the slugs list-websites reports, or an empty set for an unknown shape."""
@@ -1927,7 +2049,10 @@ def _main() -> int:
         slug = brief["site"]["slug"]
         websites = run_json("shopbuilder", "list-websites")
         existed = website_exists(websites, slug)
-        has_create_block = cli_has_command("shopbuilder", "create-block")
+        # Block operations never touch the layout, so they skip the catalog read.
+        can_create_layout = "block_operations" in brief or cli_can_create_layout(
+            run_json
+        )
         if existed:
             if args.backup_dir is None:
                 raise RuntimeError("--backup-dir is required for an existing target")
@@ -1941,14 +2066,14 @@ def _main() -> int:
                 saved_structure,
                 created,
                 args.brief.resolve().parent,
-                has_create_block,
+                can_create_layout,
                 lambda block_id: site_block_module(slug, block_id),
             )
         else:
             plan = build_plan(
                 brief,
                 base_dir=args.brief.resolve().parent,
-                has_create_block=has_create_block,
+                can_create_layout=can_create_layout,
             )
 
         check_approval(args, plan, approved, report)
@@ -2119,6 +2244,12 @@ def _main() -> int:
         pages = [reconcile_page(slug, landing_id, page) for page in plan["pages"]]
         navigation = apply_navigation(slug, landing_id, plan)
         catalog_links = wire_catalog_sections(slug, landing_id, plan)
+        # A phase that left a redesigned block for the Editor isn't a completed one.
+        handed_over = {
+            phase: [item["needs_human"] for item in items if "needs_human" in item]
+            for phase, items in (("navigation", navigation), ("catalog_links", catalog_links))
+        }
+        needs_human = [step for steps in handed_over.values() for step in steps]
         print(
             json.dumps(
                 {
@@ -2139,7 +2270,12 @@ def _main() -> int:
                     "navigation": navigation,
                     "catalog_links": catalog_links,
                     "locales": locales,
-                    "completed_phases": plan["implemented_phases"],
+                    "completed_phases": [
+                        phase
+                        for phase in plan["implemented_phases"]
+                        if not handed_over.get(phase)
+                    ],
+                    **({"needs_human": needs_human} if needs_human else {}),
                     "pending_phases": plan["style_phases"] + plan["unsupported_phases"],
                     "next_action": (
                         "Back up the site, then run apply_style.py under the same yes for "

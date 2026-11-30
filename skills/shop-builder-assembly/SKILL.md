@@ -56,11 +56,12 @@ until [expert-review.md](references/expert-review.md) records approval.
    allowed failure is the groups that proposal creates: render and show the plan with
    it. After the yes and the catalog's creation, run preflight again; it must pass in
    full before apply.
-   When the site needs a common layout (a new site, or one without it) and the CLI has
-   no `shopbuilder create-block`, preflight and the rendered plan's `warnings` say the site
-   is built without it and won't open in the Editor, Publish or private preview; show that
-   with the plan, before any write. The plan depends on that CLI check, so a CLI upgrade
-   between render and apply changes its confirmation ID: render again and show it.
+   When the site needs a common layout (a new site, or one without it) and the CLI can't
+   create it (`shopbuilder list-block-modules` lists `common-layout` under `cannotCreate`),
+   preflight and the rendered plan's `warnings` say the site is built without it and won't
+   open in the Editor, Publish or private preview; show that with the plan, before any
+   write. The plan depends on that CLI check, so a CLI upgrade between render and apply
+   changes its confirmation ID: render again and show it.
 2. If the CLI points at another merchant or project, or has sandbox mode on, switch it to
    the brief's project with sandbox off (`nocode-shop-setup` does this at its first
    check), then rerun preflight; never override later commands.
@@ -72,7 +73,8 @@ until [expert-review.md](references/expert-review.md) records approval.
    list-projects`), each page and its sections in order, the products and offers in
    each, the visual direction (palette, backgrounds, artwork and where it came from), each
    page's search title, description and share image, exact block removals, the template
-   sections each new page comes with that are removed (`template_removals`), catalog
+   sections each new page comes with that are removed (`template_removals` has one entry
+   per block: say how many of each, such as four more Store sections), catalog
    mappings (for an `__all__` section, every enabled item it pulls in, with test or
    leftover entries flagged; recommend sections of the new groups only, since disabling
    an entry changes the live catalog at once), existing pages the theme puts on the site colors, that a preview link anyone can
@@ -120,18 +122,27 @@ After confirmation, `apply_plan.py` applies steps 1–5 in this dependency order
 `scripts/apply_style.py` steps 6–8 after the last apply run (run 2 for a new site), from
 a fresh backup, as [CLI operations](references/cli-operations.md) describes.
 
-1. **Pages** — create all page paths before linking navigation.
+1. **Pages** — create all page paths before linking navigation. On a redesign site
+   (`features.redesign` in `get-structure`, true for every new site) a page that gets the
+   store is made with `add-page --type topup`: that page type comes with a store, and a
+   redesigned store can't be added later.
 2. **Site layout** — after page/template creation, add `common-layout` only if the
-   site has none; adding it earlier suppresses some template headers and footers.
+   site has none, with `create-block --slug <slug> --page-id <page id> --module
+   common-layout`; adding it earlier suppresses some template headers and footers.
    Find it by module, not position: `get-structure` lists layouts by ID, so read each
    one with `get-block`. Other layouts, such as a sidebar's side-by-side layout, stay.
-   Verify the common layout's ID appears in both `blocks` and `layouts`. Without
-   `create-block` in the CLI, this step is skipped and verification doesn't require it.
+   Verify the common layout's ID appears in both `blocks` and `layouts`. When
+   `list-block-modules` lists `common-layout` under `cannotCreate`, as CLI 1.10.0 does,
+   this step is skipped and verification doesn't require it.
 3. **Navigation** — resolve page IDs and add internal links only after pages exist.
 4. **Blocks** — add/move/update blocks page by page; resolve IDs after each structural
    change and use targeted patches rather than replacing `values` or `components`.
 5. **Catalog links** — configure `newStore` sections after this project's groups and SKUs
-   are verified. Localize a section title before enabling its `L:` ID.
+   are verified. Localize a section title before enabling its `L:` ID. On a redesigned
+   store `apply_plan.py` points its first sections at the plan's groups and drops the
+   rest; a store with fewer sections than the plan is left as it is and reported. The
+   plan's `warnings` say so before the yes: a store page comes with a store of three
+   sections, so show it and offer to plan three groups or fewer.
 6. **Theme** — `apply_style.py` sets the brief's `brand.theme` on the site theme and puts
    planned pages on it; a page's own theme overrides the site's. Take the palette from the
    game's art ([visual style](references/visual-style.md)). Hand over its `needs_human`.
@@ -154,11 +165,13 @@ If the CLI lacks an operation, stop it, record the gap, and file a CLI/API ticke
   for a new site, `approved-plan.json` otherwise.
 - Check every requested locale, page path, navigation target, block order, catalog
   group, and asset URL.
-- Run `xsolla shopbuilder verify-website --slug <slug>`.
-- Enable preview for the visual review (`enable-preview`, `preview-link`); the plan's yes
-  covers it, because the plan says anyone with the link can open it. Return the link.
-- When `verify-website` fails with `draftPagesIds must be an array`, or preview fails
-  with `admin_privileges_requred`, it is a known CLI gap
+- Run `xsolla shopbuilder verify-website --slug <slug> --draft-pages-ids '["<page id>"]'`.
+  The flag is required: a JSON array with the `_id` of every page in `get-structure`.
+- Enable preview for the visual review (`enable-preview`); the plan's yes covers it,
+  because the plan says anyone with the link can open it. No CLI command returns the
+  link (`preview-link` was removed in CLI 1.10.0): open the preview in the browser as
+  the visual review describes, and return that link.
+- When preview fails with `admin_privileges_requred`, it is a known CLI gap
   ([test findings](references/test-findings.md#cli-gaps-found)): report it once and go
   on, without retrying. For the preview, open it in the browser as the visual review
   describes.
@@ -193,6 +206,13 @@ Preserve completed safe work and explain the smallest action needed to continue.
   layout. Assembly builds on it with any preset: the template's hero and daily rewards
   block stay, demo blocks are exact removals, pages it adds drop their own header and
   footer, and the shared header's links are an Editor step that names each page.
+- A new site is made of Shop Builder's redesigned blocks (federated blocks named
+  `_site-builder-classic_…`). On them assembly sets up the pages, the order of the blocks
+  and the store's catalog sections. It doesn't set their header links, texts, images or
+  FAQ yet: the plan's `warnings` say so before the yes, and the reports' `needs_human`
+  list each step for the Editor. Show both. A planned block that such a page lacks is
+  left out with the reason in `omissions`, and a store page's hero is the page type's own
+  ([redesigned blocks](references/block-catalog.md#redesigned-blocks)).
 - Every write path, Quests block operations included, stops before any write when the
   target site is published. Unpublish it in Publisher Account first, or build on another
   slug.
