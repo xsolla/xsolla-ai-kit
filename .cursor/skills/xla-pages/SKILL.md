@@ -1,11 +1,11 @@
 ---
 name: xla-pages
 description: >-
-  Creates and updates XLA Pages on x.la in Shop Builder: game pages, payment provider pages and
-  combined pages, from @xla-pages blocks bound to the XLA Pages API. Use for "create pages for
-  x.la", "generate XLA game pages", "add a Klarna payment page on x.la", "update the PayPal page
-  on x.la" or an XLA Pages batch file. Never publishes. For any other Shop Builder site, use
-  nocode-shop-setup.
+  Creates XLA Pages on x.la in Shop Builder from a reference page on the site: game, payment
+  provider and coin pages of @xla-pages blocks bound to the XLA Pages API, by duplication or
+  from scratch. Use for "create pages for x.la", "generate XLA game pages", "add a Klarna
+  payment page on x.la" or an XLA Pages batch file. Never publishes. For any other Shop
+  Builder site, use nocode-shop-setup.
 metadata:
   owner: a.pyanzin
   domain: store
@@ -14,18 +14,14 @@ metadata:
 
 # XLA Pages
 
-Build and update XLA Pages on x.la in Shop Builder. [The manifest](references/manifest.yaml) is
-the spec: page types, blocks, bindings, writes and checks. Anything it doesn't list is not
-allowed. The general Shop Builder rules (standard blocks first, Custom Blocks where needed,
-theme and copy from a brief) don't apply to these pages.
+Add pages to the XLA Pages site in Shop Builder. Every new page is modelled on a **reference
+page that is already on the site**: its blocks, their versions and their data bindings are read
+from the site, never typed. A row of the batch says only what differs: the path, the name, the
+canonical URL, the games filter and a few static values.
 
-The scripts do the checking; follow their output and never work around a refusal. Data
-connections, bindings and SEO go through `update-block` and `update-many-localization`, stored
-the way Site Builder stores them. Creating a page needs Xsolla CLI 1.10.0 or later: `add-page`
-makes the dynamic page, and `create-block --block-version` adds each block at its pinned
-version. On an older CLI a batch that creates a page stops at the gate with zero writes; an
-update of an existing page runs. Show the user the gate's report: it names the missing
-commands and flags, and updating the CLI adds them.
+The scripts do the checking; follow their output and never work around a refusal. The general
+Shop Builder rules (standard blocks first, Custom Blocks where needed, theme and copy from a
+brief) don't apply to these pages.
 
 ## Before anything
 
@@ -39,97 +35,88 @@ commands and flags, and updating the CLI adds them.
   Add `.xsolla/` to the project's `.gitignore` before the first file goes there. The site is
   live: `write_to_published_site: true` is the one exception to "never write to a published
   site", and only for that configured site. Ask the user for these values if the file is missing.
-- **Updates of existing pages** are off until one run on a single test page confirms their write
-  shapes (the manifest's `writes.updates`). For that run only, the user adds
-  `"allow_unverified_updates": true` to the local config; the plan may then update one page and
-  create none. A person checks the page in the Editor, then `verified: true` goes into the manifest
-  through a pull request and the flag comes out of the local config.
-- **The CLI.** Signed in (`xsolla auth login`, in the user's own terminal) and pointing at that
-  merchant and project with sandbox mode off (`xsolla config list --json`). If it points
-  elsewhere, switch it (`xsolla config set merchant-id`, `project-id`, `sandbox false`) and say
-  so, with the undo.
-- **The batch.** One row per payment provider page, as the manifest's `batch.row_example` shows:
-  `provider` (lowercase URL segment), `partner_name`, optional `partner_logo_url`, `hero_title` (at
-  most 60 characters), `hero_description` (at most 150), `hero_image`, `faq`, optional `offers`,
-  and optional `seo_title` / `seo_description` (default: the hero title and description). The
-  rows are `{"providers": [...]}`. Game data never goes in the batch: it is bound, never typed.
+- **A copy first.** For a kind of row that has not run on this site before, point a second config
+  at an unpublished copy of the site (`--config`) and run the whole flow there. A person makes
+  the copy; this skill never duplicates or deletes a site.
+- **The CLI.** Xsolla CLI 1.10.0 or later, signed in (`xsolla auth login`, in the user's own
+  terminal) and pointing at that merchant and project with sandbox mode off
+  (`xsolla config list --json`). If it points elsewhere, switch it and say so, with the undo.
+- **The batch.** `{"pages": [...]}`, one row per new page; [the batch reference](references/batch.md)
+  lists the keys and has examples. Ask the user which page to model each row on, when it isn't
+  obvious from the paths already on the site.
 
 ## Steps
 
 All scripts are in `scripts/` and run with `python3 -I`. Keep each run's files in a new
 `.xsolla/xla-<UTC time>/` folder.
 
-1. **Preflight.** Run `preflight_report.py next --pub-dir <run>/pub`. GET each URL it prints and
-   save the response as is, with the time of the request, in the format
-   [saved /pub responses](references/pub-responses.md) gives. Only GET, only
-   `https://xla-pages.xsolla.com/pub/*`, no credentials. Repeat until it prints none, then run
-   `preflight_report.py report --pub-dir <run>/pub --batch <batch.json>`.
-2. **Backup.** `backup.py --out-dir <run>/backup` saves the skill's own `get-structure` and
-   `get-localization` snapshot. It is the backup: Shop Builder's version history isn't, because restoring a version
-   currently drops the data-provider connections.
-3. **Plan.** `render_plan.py --batch <batch.json> --backup-dir <run>/backup --output
-   <run>/plan.json`. It pins every block to the version on its page type's reference page and
-   refuses a row over the limits, a field the reference block doesn't have, or anything the
-   manifest doesn't list. Then `cli_gate.py --plan <run>/plan.json` says whether the CLI can
-   apply it.
-4. **One approval.** Show, in one message:
-   - every page that appears or changes: create, update or unchanged, its route and type, its
-     blocks with versions in order, its bindings, the row text word for word, SEO and page look;
-   - for each existing page, what differs from the manifest now (`differences_now`), and the
-     plan's `notes`;
-   - the preflight: its lines, the redirect list per provider, and the request times;
-   - the gate's result: which writes the CLI can make today;
-   - for a plan that creates a page: that no batch has created a page on a real site yet, so
-     this run is the first test of that write path;
+1. **Backup.** `backup.py --out-dir <run>/backup` saves the structure, the data connections and
+   the localization. It is the backup and the plan's source. Shop Builder's version history is
+   not a backup: restoring a version drops the data connections.
+2. **Plan.** `render_plan.py --batch <batch.json> --backup-dir <run>/backup --output
+   <run>/plan.json`. It refuses a reference that isn't on the site, a taken or malformed path, an
+   override of a field that is bound to data, a field the reference block doesn't have, a games
+   filter the catalog returns nothing for, and a batch that would pass the site's 100 pages. Then
+   `cli_gate.py --plan <run>/plan.json` says whether the CLI can apply it.
+3. **One approval.** Show, in one message:
+   - every page: its path, name, method, the reference it is modelled on, its blocks with
+     versions in order, its paths provider input (the games filter) or that it shares the
+     reference's, every override word for word, and its canonical URL;
+   - the plan's `notes` and the gate's result;
    - that the Pages team publishes this site themselves, and their next publication ships these
      draft changes to x.la.
 
-   Ask for one explicit yes. A request to "create the pages" is not that yes. When
-   `cli_gate.py` reports missing commands, or the plan's `updates_off` is set, show the plan and
-   the reason, say that nothing can be written until that changes, and don't ask for the yes.
-5. **Apply.** `apply_pages.py --plan <run>/plan.json --confirmation-id <its confirmation_id>
-   --backup-dir <run>/backup --pub-dir <run>/pub`. Before the first write it stops, with zero
-   writes, on: an edited plan, another backup, any manifest violation, /pub responses older than
-   24 hours or incomplete, the wrong CLI target, a missing command or flag in `--help`
-   (`blocked_capability`), updates that aren't allowed yet (`updates_off`), another or a published
-   site the config doesn't allow, or a site that changed since the backup. It deletes the blocks `add-page` seeds on a page it created in the
-   same run (deleted, not hidden), and sets a page's look only to the reference page's values.
-6. **Check and hand off.** Apply reads every page back and prints the per-page result: pass, or
-   the exact difference, plus the manifest's acceptance numbers. For an update it checks that the
-   page's data bindings are identical before and after. `verify_pages.py --plan --structure
-   --localization --backup-dir` runs the same check on any export. Report every page, the numbers, and that nothing
-   was published: a person publishes, all pages of the site at once.
+   Ask for one explicit yes. A request to "create the pages" is not that yes. When the gate
+   reports missing commands, show the plan and the reason and don't ask for the yes.
+4. **Apply.** `apply_pages.py --plan <run>/plan.json --confirmation-id <its confirmation_id>
+   --backup-dir <run>/backup`. Before the first write it stops, with zero writes, on: an edited
+   plan, a wrong confirmation id, another backup, another site, a published site the config
+   doesn't allow, the wrong CLI target, a site that changed since the backup, or a missing
+   command or flag. It reads every page back as soon as it is created and stops at the first one
+   that differs from its plan.
+5. **Check and hand off.** Report every page's result and `created_pages`. The check compares
+   data, not rendering: a person opens the new pages in the Editor before anyone publishes.
+   `verify_pages.py --plan --backup-dir` runs the same check again at any time. Say that nothing
+   was published.
+
+## Two ways to create a page
+
+- **`duplicate`** (the default). `duplicate-page` copies the reference with its blocks, versions,
+  bindings, texts and SEO; the row then changes the name, path, canonical URL and the listed
+  fields. Without `mode` a dynamic copy shares the reference's paths connection, which is right
+  when the pages list the same games (the coin pages). With `mode` it gets its own.
+- **`scratch`**. `add-page` creates an empty dynamic page with its paths provider, then each block
+  is created at the reference's version and its fields are bound to the page's own data
+  connection. Use it when there is no page to copy on that site, or for another paths provider
+  (`provider_input`). It takes about six times the writes, and a block created today takes the
+  current schema of its version, which can differ from an older block's.
 
 ## When something changes
 
-- **Responses older than 24 hours:** request them again (step 1); the plan stays valid. Quote
-  the report's `fresh_until` time; don't work it out.
 - **The site changed after the backup** (the Pages team edits it too): back up again, render
   again, show the new plan, and ask again.
-- **A run that stopped partway** prints what is new on the site since the backup
-  (`created_pages`, `created_blocks`), read back from the site. That is what the run created,
-  plus anything a person added in the Editor meanwhile: say so. Show them and offer two ways on:
-  back up, render (created pages now show as updates), show the plan and ask again; or a person
-  deletes them in the Editor. If the report has `created_read_back_failed`, the lists may be
-  incomplete: say so, and a person checks the site in the Editor first. The skill doesn't delete
-  them or restore a version. Never retry blindly.
-- **An existing page that differs from the manifest:** an update writes only row content,
-  settings, an empty optional block's hidden flag, static SEO text and the page look. Missing
-  bound blocks, extra blocks, wrong versions and bindings are listed for a person; blocks that
-  were on a page before the run are never deleted or moved.
+- **A run that stopped partway** lists `created_pages`, read back from the site. Show them. A
+  person deletes an unfinished page in the Editor; the skill deletes nothing. Then back up and
+  plan the remaining rows. Never retry blindly: the path of a half-made page is taken.
+- **The catalog returns no games for a filter:** the games don't record that payment method yet.
+  That is fixed in the XLA Pages API by its owners, not by a row.
 
 ## Hard stops
 
 - Never publish, enable a preview, run `verify-website`, or apply or restore a site version.
-- Never write to the catalog, LiveOps or the XLA Pages API; the preflight only reads `/pub`.
-- Never add a standard Shop Builder block, a Custom Block, a Custom code block, a block script,
-  styles, fonts, iframes or trackers; never type game data into a block.
+- Never call `patch-block`: with part of a block's values it replaces all of them. Field changes
+  go through `update-block` with exact paths, as the scripts do.
+- Never type game data (titles, prices, SKUs, images, FAQ) into a block; never override a bound
+  field.
 - Never pass `--force`; never call a command outside `scripts/xla_common.py`'s list.
-- Never write to a site other than the configured one, or to a copy of it.
-- Never commit `.xsolla/`, a plan, a backup or saved responses: they hold real IDs.
+- Never delete or move a page or a block, and never change a page that was on the site before
+  the run.
+- Never write to the catalog, LiveOps or the XLA Pages API.
+- Never write to a site other than the configured one.
+- Never commit `.xsolla/`, a plan or a backup: they hold real IDs.
 
 ## Known limits
 
-The manifest's block field names, the `@xla-pages` blocks' ids in the blocks service, and the
-published-site semantics are not verified against a real site yet; [README.md](README.md) lists every
-unverified item. Read-back shapes the CLI doesn't return yet make the check fail, not pass.
+Changing an existing page is not supported. Rendering is not checked. A path takes one `:param`.
+A paths provider must already be registered in Site Builder. [README.md](README.md) lists what a
+real site has confirmed and what it has not.

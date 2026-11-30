@@ -1,73 +1,73 @@
 #!/usr/bin/env python3
-"""Shared helpers for the xla-pages scripts: the manifest, the local config, CLI calls, readers.
+"""Shared helpers for the xla-pages scripts: the local config, CLI calls and readers.
 
 Standard library only. Every script runs under `python3 -I`.
 
-Shapes marked VERIFIED were seen in Shop Builder exports (shop-builder-assembly's references).
-Shapes marked SITE BUILDER come from the Site Builder server and Editor code, read 2026-11-08.
-Shapes marked PROPOSED are what the skill needs the CLI to return. A real read-back that lacks a shape fails
-verification instead of passing it.
+The shapes here were read from a real XLA Pages site with Xsolla CLI 1.10.0 on 2026-11-30:
+a federated block has `devName: "@xla-pages/hero"`, `values.blockId: "_xla-pages_hero"`,
+`values.version` and its fields in `values.internalBlockValues`; a bound field is the string
+"#VC:<connection id>:<output>"; connections come from `list-data-connections` (`get-structure`
+returns an empty `valuesSystem.dataProviderConnections`); a site is published when its
+`metadata.publishedAt` is set.
 """
 
 from __future__ import annotations
 
-import copy
 import hashlib
 import json
 import re
 import subprocess
+import urllib.parse
+import urllib.request
 from pathlib import Path
-from urllib.parse import urlsplit
 
-SCRIPTS_DIR = Path(__file__).resolve().parent
-MANIFEST_PATH = SCRIPTS_DIR / "manifest.json"
 DEFAULT_CONFIG = Path(".xsolla") / "xla-pages.json"
-
-SLUG_RE = re.compile(r"^[a-z0-9-]+$")
 SITE_SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-PLACEHOLDER = re.compile(r"\$\{(merchant_id|project_id|site_slug)\}")
 # A flag's own line in --help: "      --slug string   Site domain" or "  -h, --help   ...".
 FLAG_LINE = re.compile(r"\s+(?:-\w, )?(--[\w-]+)")
-PACKAGE_SCOPE = "@xla-pages/"
-
-# Page-level keys the plan may set, and only to the reference page's value. `theme` is
-# VERIFIED (pages carry their own theme copy); `background` and `layout` are PROPOSED names.
-PAGE_LOOK_KEYS = ("theme", "background", "layout")
-
-# SITE BUILDER: data connections live on the site, in valuesSystem.dataProviderConnections, as
-# {id, dataProviderId, input, usedBy: ["page:<id>" | "block:<id>"]}. A bound value is the string
-# "#VC:<connection id>:<output>". A dynamic page's slug reaches its data connection through the
-# built-in route-params connection.
+STATIC_PATH = re.compile(r"^(?:/[a-z0-9-]+)+$")
+DYNAMIC_PATH = re.compile(r"^(?:/[a-z0-9-]+)*/:[a-z][A-Za-z0-9]*(?:/[a-z0-9-]+)*$")
 VC_PREFIX = "#VC:"
-VC_VALUE = re.compile(r"#VC:[^<>\"'\s:]+:[^<>\"'\s]+")
-ROUTE_PARAMS_CONN_ID = "conn-route-params"
-ROUTE_PARAMS_PROVIDER_ID = "route-params-provider"
-VALUES_SYSTEM_ID = "current-values-system"
-# The manifest's SEO field -> its `L:` string in page.seo (VERIFIED: title, description and
-# ogImage hold localization IDs). canonical is a plain page.seo.canonicalUrl (SITE BUILDER).
-SEO_STRINGS = {"title": "title", "description": "description", "image": "ogImage"}
+PAGE_LIMIT = 100  # Site Builder's limit of pages per site
+CATALOG_URL = "https://xla-pages.xsolla.com/pub/catalog/games"
+SEO_FIELDS = ("title", "description", "ogImage", "openGraphTitle", "openGraphDescription")
 
-# The commands any script may run. Everything else (catalog, liveops, publish, preview,
-# verify-website, versions, delete-block, duplicate-block, create-website, the deprecated
-# add-block, custom blocks) is refused before the CLI runs.
+# The commands any script may run. Everything else (publish, preview, verify-website, versions,
+# delete-*, patch-block, catalog, liveops) is refused before the CLI runs. patch-block is left
+# out on purpose: with a partial `internalBlockValues` it replaces the whole object.
 READ_COMMANDS = frozenset(
     {
         ("config", "list"),
-        ("shopbuilder", "list-websites"),
-        ("shopbuilder", "get-landing"),
         ("shopbuilder", "get-structure"),
-        ("shopbuilder", "get-block"),
         ("shopbuilder", "get-localization"),
+        ("shopbuilder", "list-data-connections"),
     }
 )
 WRITE_COMMANDS = frozenset(
     {
+        ("shopbuilder", "duplicate-page"),
+        ("shopbuilder", "update-page"),
+        ("shopbuilder", "add-data-connection"),
+        ("shopbuilder", "update-block"),
+        ("shopbuilder", "update-page-seo"),
         ("shopbuilder", "add-page"),
         ("shopbuilder", "create-block"),
-        ("shopbuilder", "update-block"),
-        ("shopbuilder", "update-many-localization"),
+        ("shopbuilder", "bind-block-field"),
+        ("shopbuilder", "bind-page-seo"),
     }
 )
+# The flags each write needs, checked against --help before the first write (cli_gate.py).
+WRITE_FLAGS = {
+    "duplicate-page": ("--slug", "--page-id"),
+    "update-page": ("--slug", "--page-id", "--name", "--path"),
+    "add-data-connection": ("--slug", "--page-id", "--provider-id", "--input"),
+    "update-block": ("--landing-id", "--data"),
+    "update-page-seo": ("--slug", "--page-id", "--canonical-url"),
+    "add-page": ("--slug", "--name", "--path", "--type", "--provider-id", "--provider-input"),
+    "create-block": ("--slug", "--page-id", "--module", "--block-version"),
+    "bind-block-field": ("--slug", "--block-id", "--connection-id", "--field", "--key"),
+    "bind-page-seo": ("--slug", "--page-id", "--connection-id", "--field", "--key"),
+}
 
 
 class CliError(RuntimeError):
@@ -84,11 +84,8 @@ def load_json(path: Path, label: str) -> object:
         raise ValueError(f"cannot read {label} {path}: {exc}") from None
 
 
-def load_manifest(path: Path = MANIFEST_PATH) -> dict:
-    manifest = load_json(path, "manifest")
-    if not isinstance(manifest, dict) or manifest.get("manifest_version") != 1:
-        raise ValueError(f"{path} is not an xla-pages manifest (manifest_version 1)")
-    return manifest
+def write_json(path: Path, value: object) -> None:
+    Path(path).write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 def load_config(path: Path) -> dict:
@@ -110,58 +107,12 @@ def load_config(path: Path) -> dict:
     published = config.get("write_to_published_site", False)
     if not isinstance(published, bool):
         errors.append("write_to_published_site must be true or false")
-    unverified = config.get("allow_unverified_updates", False)
-    if not isinstance(unverified, bool):
-        errors.append("allow_unverified_updates must be true or false")
-    unknown = sorted(set(config) - {"merchant_id", "project_id", "site_slug", "write_to_published_site",
-                                    "allow_unverified_updates"})
+    unknown = sorted(set(config) - {"merchant_id", "project_id", "site_slug", "write_to_published_site"})
     if unknown:
         errors.append("unknown keys: " + ", ".join(unknown))
     if errors:
         raise ValueError(f"{path}: " + "; ".join(errors))
-    return {**config, "write_to_published_site": published, "allow_unverified_updates": unverified}
-
-
-def updates_verified(manifest: dict) -> bool:
-    return (((manifest.get("writes") or {}).get("updates") or {}).get("verified")) is True
-
-
-def updates_blocked(pages: list, manifest: dict, config: dict) -> str | None:
-    """Why this plan's updates of existing pages can't run yet, or None.
-
-    Until the manifest's writes.updates.verified is true, updates are off. The local config's
-    allow_unverified_updates opens them for the one run that verifies them: one updated page, no
-    created ones.
-    """
-    updated = [p.get("route") for p in pages if p.get("action") == "update"]
-    if not updated or updates_verified(manifest):
-        return None
-    if not config.get("allow_unverified_updates"):
-        return ("updates of existing pages are off until one run on a test page confirms the write "
-                "shapes (manifest writes.updates); this plan updates " + ", ".join(updated))
-    created = [p.get("route") for p in pages if p.get("action") == "create"]
-    if len(updated) > 1 or created:
-        return ("allow_unverified_updates allows a plan that updates one page and creates none; this plan "
-                f"updates {', '.join(updated)}" + (f" and creates {', '.join(created)}" if created else ""))
-    return None
-
-
-def resolve(value: object, config: dict) -> object:
-    """Replace ${merchant_id}, ${project_id} and ${site_slug} with the local config's values."""
-    if isinstance(value, str):
-        return PLACEHOLDER.sub(lambda match: str(config[match.group(1)]), value)
-    if isinstance(value, list):
-        return [resolve(item, config) for item in value]
-    if isinstance(value, dict):
-        return {key: resolve(item, config) for key, item in value.items()}
-    return value
-
-
-def write_json(path: Path, value: object) -> None:
-    Path(path).write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-
-
-# --------------------------------------------------------------------------- hashing
+    return {**config, "write_to_published_site": published}
 
 
 def canonical_hash(value: object) -> str:
@@ -169,33 +120,14 @@ def canonical_hash(value: object) -> str:
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
-def stable_structure(value: object) -> object:
-    """Drop the `_id`s Shop Builder regenerates on every read inside `components` arrays."""
-    if isinstance(value, list):
-        return [stable_structure(item) for item in value]
-    if not isinstance(value, dict):
-        return value
-    out = {}
-    for key, item in value.items():
-        if key == "components" and isinstance(item, list):
-            out[key] = [
-                stable_structure({k: v for k, v in c.items() if k != "_id"})
-                if isinstance(c, dict)
-                else stable_structure(c)
-                for c in item
-            ]
-        else:
-            out[key] = stable_structure(item)
-    return out
-
-
-def structure_hash(value: object) -> str:
-    return canonical_hash(stable_structure(value))
-
-
 def confirmation_id(plan: dict) -> str:
     body = {key: value for key, value in plan.items() if key != "confirmation_id"}
     return "sha256:" + canonical_hash(body)[:12]
+
+
+def site_fingerprint(structure: dict, connections: dict) -> str:
+    """What a plan was made from: the pages with their blocks, and the data connections."""
+    return canonical_hash({"pages": structure.get("pages"), "connections": connections})
 
 
 # --------------------------------------------------------------------------- CLI
@@ -214,13 +146,13 @@ def execute(args: list[str]) -> object:
     )
     if result.returncode:
         detail = (result.stderr or "").strip() or (result.stdout or "").strip()
-        raise CliError(f"xsolla {' '.join(args[:2])} failed: {detail or result.returncode}")
-    if is_write(args) and not (result.stdout or "").strip():
-        # A write may answer with no body (create-block's help lists none). That is not a
-        # failure: the read-back after the write is the proof.
-        return None
+        raise CliError(f"xsolla {' '.join(args[:2])} failed: {detail[:600] or result.returncode}")
+    if not (result.stdout or "").strip():
+        if is_write(args):
+            return None  # a write may answer with no body; the read-back is the proof
+        raise CliError(f"xsolla {' '.join(args[:2])} returned nothing")
     try:
-        return json.loads(result.stdout or "")
+        return json.loads(result.stdout)
     except json.JSONDecodeError:
         raise CliError(f"xsolla {' '.join(args[:2])} returned no JSON") from None
 
@@ -236,13 +168,23 @@ def execute_help(command: tuple[str, ...]) -> str:
     return (result.stdout or "") + (result.stderr or "")
 
 
+def catalog_has_games(project_id: str, mode: str) -> bool:
+    """One anonymous GET to the public XLA Pages catalog. Tests replace this function."""
+    query = urllib.parse.urlencode({"publisher_project_id": project_id, "mode": mode, "page": 1, "size": 1})
+    try:
+        with urllib.request.urlopen(f"{CATALOG_URL}?{query}", timeout=30) as response:
+            return bool(json.load(response).get("data"))
+    except (OSError, ValueError) as exc:
+        raise CliError(f"the XLA Pages catalog did not answer for mode {mode}: {exc}") from None
+
+
 def run_json(*args: str) -> object:
     """Run an allowlisted CLI command. Anything else stops before the CLI runs."""
     if any(arg == "--force" or arg.startswith("--force=") for arg in args):
         raise CliError("--force is never passed")
     if tuple(args[:2]) not in READ_COMMANDS | WRITE_COMMANDS:
         raise CliError(f"xsolla {' '.join(args[:2])} is not a command this skill runs")
-    return execute(list(args))
+    return data(execute(list(args)))
 
 
 def is_write(args: tuple[str, ...] | list[str]) -> bool:
@@ -253,14 +195,12 @@ def has_command(help_text: str, command: tuple[str, ...]) -> bool:
     """For an unknown subcommand the CLI prints its parent's help; only the usage line tells."""
     usage = " ".join(("xsolla", *command))
     return any(
-        line.strip() == usage or line.strip().startswith(usage + " ")
-        for line in help_text.splitlines()
+        line.strip() == usage or line.strip().startswith(usage + " ") for line in help_text.splitlines()
     )
 
 
 def help_flags(help_text: str) -> set[str]:
-    """The flags a --help lists under "Flags:" and "Global Flags:". A flag named anywhere else
-    (a description, an example, a deprecation note) is not one the command takes."""
+    """The flags a --help lists under "Flags:" and "Global Flags:", not ones named in prose."""
     flags, listing = set(), False
     for line in help_text.splitlines():
         if line.strip() in ("Flags:", "Global Flags:"):
@@ -272,20 +212,11 @@ def help_flags(help_text: str) -> set[str]:
     return flags
 
 
-def has_flag(help_text: str, flag: str) -> bool:
-    return flag in help_flags(help_text)
-
-
-def cli_context() -> dict:
-    config = data(run_json("config", "list"))
-    if not isinstance(config, dict):
-        raise CliError("xsolla config list returned an unexpected shape")
-    return config
-
-
 def check_cli_context(config: dict) -> None:
     """The CLI must point at the configured merchant and project, with sandbox mode off."""
-    cli = cli_context()
+    cli = run_json("config", "list")
+    if not isinstance(cli, dict):
+        raise CliError("xsolla config list returned an unexpected shape")
     if cli.get("merchant_id") != config["merchant_id"] or cli.get("project_id") != config["project_id"]:
         raise CliError("the CLI's merchant and project are not the ones in the local config")
     if cli.get("sandbox") is True:
@@ -293,21 +224,21 @@ def check_cli_context(config: dict) -> None:
 
 
 def get_structure(slug: str) -> dict:
-    value = data(run_json("shopbuilder", "get-structure", "--slug", slug))
+    value = run_json("shopbuilder", "get-structure", "--slug", slug)
     if not isinstance(value, dict) or not isinstance(value.get("pages"), list):
         raise CliError("get-structure returned an unexpected shape")
     return value
 
 
-def get_localization(slug: str) -> dict:
-    value = data(run_json("shopbuilder", "get-localization", "--slug", slug))
-    if not isinstance(value, dict):
-        raise CliError("get-localization returned an unexpected shape")
-    return value
+def get_connections(slug: str) -> dict:
+    value = run_json("shopbuilder", "list-data-connections", "--slug", slug)
+    if not isinstance(value, list) or not all(isinstance(c, dict) and "id" in c for c in value):
+        raise CliError("list-data-connections returned an unexpected shape")
+    return {str(c["id"]): c for c in value}
 
 
-def site_locale(manifest: dict) -> str:
-    return str((manifest.get("site") or {}).get("default_locale") or "en-US")
+def read_site(slug: str) -> tuple[dict, dict]:
+    return get_structure(slug), get_connections(slug)
 
 
 # --------------------------------------------------------------------------- target
@@ -318,15 +249,14 @@ def same_id(actual: object, expected: object) -> bool:
 
 
 def is_published(structure: dict) -> bool:
-    return structure.get("published") not in (None, False)
+    return bool((structure.get("metadata") or {}).get("publishedAt"))
 
 
 def check_target(structure: dict, config: dict, for_write: bool = True) -> None:
     """Stop unless the structure is the configured site, and refuse any other published site.
 
     A published site is allowed only when it is the configured site and the config says
-    `write_to_published_site: true`. Real IDs never live in this public repo, so the one
-    exception is pinned by the local config.
+    `write_to_published_site: true`.
     """
     problems = []
     if structure.get("domain") != config["site_slug"]:
@@ -347,18 +277,16 @@ def check_target(structure: dict, config: dict, for_write: bool = True) -> None:
 # --------------------------------------------------------------------------- readers
 
 
-def page_route(page: object) -> str | None:
-    """VERIFIED for static pages: `path` is "/x" or {"pathSegment": "/x", "type": "static"}.
-    SITE BUILDER for dynamic pages: {"type": "dynamic", "pathSegment": "/game/:slug",
-    "connectionId": <the paths connection>}."""
-    if not isinstance(page, dict):
-        return None
-    path = page.get("path")
+def page_route(page: dict) -> str | None:
+    path = page.get("path") if isinstance(page, dict) else None
     if isinstance(path, str):
         return path
-    if isinstance(path, dict) and isinstance(path.get("pathSegment"), str):
-        return path["pathSegment"]
-    return None
+    return path.get("pathSegment") if isinstance(path, dict) else None
+
+
+def is_dynamic(page: dict) -> bool:
+    path = page.get("path")
+    return isinstance(path, dict) and path.get("type") == "dynamic"
 
 
 def find_page(structure: dict, route: str) -> dict | None:
@@ -369,245 +297,41 @@ def find_page(structure: dict, route: str) -> dict | None:
 
 
 def block_identity(block: dict) -> tuple[str | None, str | None]:
-    """(package, version) of a federated block.
-
-    VERIFIED: `module: "federated"`, the blocks-service id in `values.blockId` and the version
-    in `values.version`. The package is read from `values.blockId` when it is the scoped name
-    (`@xla-pages/hero`), else from a PROPOSED `values.package`. An unscoped id such as `hero`
-    is not enough to tell `@xla-pages/hero` from another hero.
-    """
+    """(package, version) of a federated block, or (None, None) for any other block."""
     if not isinstance(block, dict) or block.get("module") != "federated":
         return None, None
-    values = block.get("values") if isinstance(block.get("values"), dict) else {}
-    package = values.get("package") or values.get("packageName")
-    if not package:
-        block_id = values.get("blockId")
-        package = block_id if isinstance(block_id, str) and block_id.startswith("@") else None
+    values = block.get("values") or {}
     version = values.get("version")
-    return (package if isinstance(package, str) else None, version if isinstance(version, str) else None)
+    if not version and isinstance(values.get("host"), str):
+        version = values["host"].rstrip("/").rsplit("/", 1)[-1]
+    package = block.get("devName")
+    return (package if isinstance(package, str) and package else None), (str(version) if version else None)
 
 
 def block_label(block: dict) -> str:
     package, version = block_identity(block)
-    if package:
-        return f"{package}@{version or '?'}"
-    module = block.get("module") if isinstance(block, dict) else None
-    if module == "federated":
-        values = block.get("values") or {}
-        return f"federated:{values.get('blockId', '?')}@{values.get('version', '?')}"
-    return str(module)
+    return f"{package}@{version}" if package else str(block.get("module"))
 
 
 def block_fields(block: dict) -> dict:
-    """VERIFIED shape for federated blocks: settings live in `values.internalBlockValues`."""
-    values = block.get("values") if isinstance(block, dict) else None
-    fields = values.get("internalBlockValues") if isinstance(values, dict) else None
-    return fields if isinstance(fields, dict) else {}
+    """A federated block's own values. `translations` holds per-block text ids, never content."""
+    fields = (block.get("values") or {}).get("internalBlockValues") or {}
+    return {key: value for key, value in fields.items() if key != "translations"}
 
 
-def parse_vc(value: object) -> tuple[str, str] | None:
-    """(connection id, output) of a whole bound value "#VC:<connection>:<output>", else None."""
-    if not isinstance(value, str) or not VC_VALUE.fullmatch(value):
-        return None
-    _, connection, output = value.split(":", 2)
-    return connection, output
+def binding(value: object) -> tuple[str, str] | None:
+    """("<connection id>", "<output>") for a bound value, else None."""
+    if isinstance(value, str) and value.startswith(VC_PREFIX) and value.count(":") >= 2:
+        _, connection, output = value.split(":", 2)
+        return connection, output
+    return None
 
 
-def vc(connection_id: str, output: str) -> str:
-    return f"{VC_PREFIX}{connection_id}:{output}"
-
-
-def page_usage(page_id: object) -> str:
-    return f"page:{page_id}"
-
-
-def block_usage(block_id: object) -> str:
-    return f"block:{block_id}"
-
-
-def stable_id(*parts: object) -> str:
-    """A 24-hex id derived from its parts, so a rerun writes the same connection id."""
-    return hashlib.sha256(":".join(map(str, parts)).encode("utf-8")).hexdigest()[:24]
-
-
-def block_bindings(block: dict) -> dict:
-    """SITE BUILDER: a bound federated field holds "#VC:<connection>:<output>" in
-    `values.internalBlockValues.<field>` (the value it had moves to `values.preBindValues`)."""
-    return {
-        field: {"connection": parsed[0], "output": parsed[1]}
-        for field, value in block_fields(block).items()
-        if (parsed := parse_vc(value))
-    }
-
-
-def site_connections(structure: dict) -> dict | None:
-    """SITE BUILDER: `valuesSystem.dataProviderConnections` by id; None when get-structure
-    doesn't return it, which the plan and the check treat as a stop."""
-    values = structure.get("valuesSystem") if isinstance(structure, dict) else None
-    connections = values.get("dataProviderConnections") if isinstance(values, dict) else None
-    if not isinstance(connections, dict):
-        return None
-    return {key: value for key, value in connections.items() if isinstance(value, dict)}
-
-
-def normalize_input(value: object) -> object:
-    """A connection input as the manifest writes it: a route-params reference reads "{path}"."""
-    if isinstance(value, dict):
-        return {key: normalize_input(item) for key, item in value.items()}
-    parsed = parse_vc(value)
-    if parsed and parsed[0] == ROUTE_PARAMS_CONN_ID:
-        return "{path}"
-    return value
-
-
-def connection_view(connection_id: str, connection: dict) -> dict:
-    return {
-        "_id": connection.get("id", connection_id),
-        "provider": connection.get("dataProviderId"),
-        "input": normalize_input(connection.get("input") or {}),
-        "usedBy": list(connection.get("usedBy") or []),
-    }
-
-
-def all_connections(structure: dict) -> dict:
-    return {key: connection_view(key, value) for key, value in (site_connections(structure) or {}).items()}
-
-
-def page_connections(structure: dict, page: dict) -> list[dict]:
-    """The connections the page or one of its blocks uses, without the built-in route-params one."""
-    if not isinstance(page, dict):
-        return []
-    path = page.get("path") if isinstance(page.get("path"), dict) else {}
-    direct = {path.get("connectionId"), page.get("dataConnectionId")}
-    usages = {page_usage(page.get("_id"))} | {
-        block_usage(block.get("_id")) for block in page.get("blocks") or [] if isinstance(block, dict)
-    }
-    return [
-        view
-        for key, view in all_connections(structure).items()
-        if view["provider"] != ROUTE_PARAMS_PROVIDER_ID
-        and key != ROUTE_PARAMS_CONN_ID
-        and (key in direct or usages & set(view["usedBy"]))
-    ]
-
-
-def localization_text(localization: dict, page_id: object, lid: str, locale: str) -> tuple[str, str, object]:
-    """(scope, description, text in locale) of an `L:` string: the page's texts or `common`.
-    VERIFIED get-localization shape: pages.<page>.texts.<L:id>.{description, translations}."""
-    localization = localization if isinstance(localization, dict) else {}
-    page_texts = ((localization.get("pages") or {}).get(str(page_id)) or {}).get("texts") or {}
-    for scope, texts in ((str(page_id), page_texts), ("common", localization.get("common") or {})):
-        entry = texts.get(lid) if isinstance(texts, dict) else None
-        if isinstance(entry, dict):
-            translations = entry.get("translations") if isinstance(entry.get("translations"), dict) else {}
-            text = translations.get(locale, translations.get(locale.split("-")[0]))
-            description = entry.get("description")
-            return scope, description if isinstance(description, str) else "", text
-    return str(page_id), "", None
-
-
-def page_seo(page: dict, localization: dict, locale: str) -> dict:
-    """{field: {"value": text} | {"connection": id, "output": name}} for title, description,
-    image (localized `L:` strings, a bound one holds "#VC:…") and canonical (page.seo.canonicalUrl)."""
-    seo = page.get("seo") if isinstance(page, dict) and isinstance(page.get("seo"), dict) else {}
-    found: dict = {}
-    for field, slot in SEO_STRINGS.items():
-        lid = seo.get(slot)
-        if not (isinstance(lid, str) and lid.startswith("L:")):
-            continue
-        _, _, text = localization_text(localization, page.get("_id"), lid, locale)
-        if not isinstance(text, str) or not text:
-            continue
-        parsed = parse_vc(text)
-        found[field] = {"connection": parsed[0], "output": parsed[1]} if parsed else {"value": text}
-    canonical = seo.get("canonicalUrl")
-    if isinstance(canonical, str) and canonical:
-        found["canonical"] = {"value": canonical}
-    return found
-
-
-def has_custom_code(block: dict) -> bool:
-    if not isinstance(block, dict):
-        return False
-    if block.get("module") == "html":
-        return True
-    script = (block.get("values") or {}).get("script") if isinstance(block.get("values"), dict) else None
-    if isinstance(script, dict):
-        script = script.get("value") or script.get("code")
-    return isinstance(script, str) and bool(script.strip())
-
-
-# --------------------------------------------------------------------------- manifest model
-
-
-def page_type(manifest: dict, name: str) -> dict:
-    types = manifest.get("page_types") or {}
-    if name not in types:
-        raise ValueError(f"unknown page type {name!r}")
-    return types[name]
-
-
-def block_keys(entry: dict) -> list[str]:
-    return [key.strip() for key in str(entry.get("block", "")).split("|") if key.strip()]
-
-
-def package_of(manifest: dict, key: str) -> str:
-    package = ((manifest.get("blocks") or {}).get("packages") or {}).get(key, {}).get("package")
-    if not isinstance(package, str) or not package.startswith(PACKAGE_SCOPE):
-        raise ValueError(f"block {key!r} has no @xla-pages package in the manifest")
-    return package
-
-
-def key_of_package(manifest: dict) -> dict[str, str]:
-    return {
-        spec["package"]: key
-        for key, spec in ((manifest.get("blocks") or {}).get("packages") or {}).items()
-        if isinstance(spec, dict) and isinstance(spec.get("package"), str)
-    }
-
-
-def split_source(reference: str) -> tuple[str, str]:
-    """"game_data.title" -> ("game_data", "title")."""
-    source, _, output = reference.partition(".")
-    if not source or not output:
-        raise ValueError(f"{reference!r} is not a <source>.<output> reference")
-    return source, output
-
-
-def provider_spec(manifest: dict, source: str, config: dict) -> dict:
-    spec = (manifest.get("data_providers") or {}).get(source)
-    if not isinstance(spec, dict) or not isinstance(spec.get("id"), str):
-        raise ValueError(f"{source!r} is not a data provider in the manifest")
-    return {"key": source, "provider": spec["id"], "kind": spec.get("kind"), "input": resolve(spec.get("input"), config)}
-
-
-def provider_outputs(manifest: dict, source: str) -> set[str]:
-    spec = (manifest.get("data_providers") or {}).get(source) or {}
-    outputs = spec.get("outputs") or {}
-    return set(outputs) if isinstance(outputs, dict) else set()
-
-
-def reference_provider(manifest: dict) -> str:
-    """The provider of the payment_provider reference page, e.g. "paysafecard"."""
-    url = page_type(manifest, "payment_provider").get("reference_page", "")
-    return urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1]
-
-
-def route_for(manifest: dict, type_name: str, provider: str | None = None) -> str:
-    route = str(page_type(manifest, type_name)["route"])
-    if "{provider}" in route:
-        if not provider:
-            raise ValueError(f"{type_name} routes need a provider")
-        route = route.replace("{provider}", provider)
-    return route
-
-
-def reference_route(manifest: dict, type_name: str) -> str:
-    spec = page_type(manifest, type_name)
-    if spec.get("kind") == "dynamic":
-        return route_for(manifest, type_name, reference_provider(manifest) if "{provider}" in spec["route"] else None)
-    return urlsplit(spec.get("reference_page", "")).path
-
-
-def deep_copy(value: object) -> object:
-    return copy.deepcopy(value)
+def field_at(fields: dict, dotted: str) -> tuple[bool, object]:
+    """(found, value) of "coBrand.partnerName" inside a block's fields."""
+    node: object = fields
+    for part in dotted.split("."):
+        if not isinstance(node, dict) or part not in node:
+            return False, None
+        node = node[part]
+    return True, node

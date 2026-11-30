@@ -126,7 +126,7 @@ specific skill:
 and `production`. `nocode-shop-setup` is the entry for Shop Builder: a store goes to
 `description-to-shop` and `shop-builder-assembly`, and a PC game home goes to
 `game-web-portal`. `shopbuilder-translate` translates the page copy of a Shop Builder
-site. `xla-pages` builds the XLA Pages on x.la from their own manifest. `quest-setup` creates
+site. `xla-pages` adds XLA Pages on x.la, each modelled on a page already on the site. `quest-setup` creates
 and manages Quest Platform quests, events, rewards, Web Shop quest modules, and approved
 Shop Builder Quests block operations.
 

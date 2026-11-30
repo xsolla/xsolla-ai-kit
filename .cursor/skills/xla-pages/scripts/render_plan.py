@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Render one plan for a batch: every page that appears or changes, its blocks, versions,
-bindings, row content, SEO and page look. Writes nothing.
+"""Turn a batch of rows into a plan, checked against the backup. Writes one local file, nothing else.
 
-The plan is rendered from the backup's structure. Its confirmation_id binds the user's yes to
-exactly this plan; apply refuses an edited plan, a different backup, or a changed site.
+Each row names a reference page that is already on the site. The new page takes its blocks, their
+versions and their data bindings from that page, so nothing about a block is typed by hand.
+
+    python3 -I render_plan.py --batch batch.json --backup-dir <run>/backup --output <run>/plan.json
+
+Row keys (see references/batch.md): reference, path, name, canonical, and optionally method
+("duplicate" or "scratch"), mode, provider_input, fields, seo.
 """
 
 from __future__ import annotations
@@ -13,200 +17,184 @@ import json
 import sys
 from pathlib import Path
 
-SCRIPTS_DIR = str(Path(__file__).resolve().parent)
-if SCRIPTS_DIR not in sys.path:
-    sys.path.insert(0, SCRIPTS_DIR)
-
-import backup  # noqa: E402
-import cli_gate  # noqa: E402
-import plan_checks  # noqa: E402
-import plan_model  # noqa: E402
-import verify_pages  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import xla_common as common  # noqa: E402
+from backup import load_backup  # noqa: E402
+
+ROW_REQUIRED = ("reference", "path", "name", "canonical")
+ROW_KEYS = set(ROW_REQUIRED) | {"method", "mode", "provider_input", "fields", "seo"}
+METHODS = ("duplicate", "scratch")
 
 
-def create_ops(expected: dict) -> list[dict]:
-    route = expected["route"]
-    paths = next((c for c in expected["connections"] if c["kind"] == "path"), None)
-    ops = [{
-        "op": "create_page",
-        "route": route,
-        "name": expected["name"],
-        "kind": expected["kind"],
-        "paths": {"provider": paths["provider"], "input": paths["input"]} if paths else None,
-    }]
-    for conn in expected["connections"]:
-        if conn["kind"] == "value" and not conn["linked"]:
-            ops.append({
-                "op": "add_data_connection", "route": route, "key": conn["key"],
-                "provider": conn["provider"], "kind": conn["kind"], "input": conn["input"],
-            })
-    for index, block in enumerate(expected["blocks"]):
-        ops.append({
-            "op": "add_block", "route": route, "key": block["key"],
-            "package": block["package"], "version": block["version"], "index": index,
-        })
-        for field, value in block["fields"].items():
-            ops.append({"op": "set_block_field", "route": route, "key": block["key"], "field": field, "value": value})
-        for field, bind in block["bindings"].items():
-            ops.append({"op": "bind_field", "route": route, "key": block["key"], "field": field, **bind})
-    for field, value in expected["seo"].items():
-        ops.append({"op": "set_page_seo", "route": route, "field": field, **value})
-    for key, value in expected["look"].items():
-        ops.append({"op": "set_page_look", "route": route, "key": key, "value": value})
-    return ops
+def reference_blocks(page: dict) -> tuple[list[dict], list[str]]:
+    """[{package, version, module}] of a page's blocks, and the blocks that are not federated."""
+    blocks, other = [], []
+    for index, block in enumerate(page.get("blocks") or []):
+        package, version = common.block_identity(block)
+        module = (block.get("values") or {}).get("blockId") if isinstance(block, dict) else None
+        if not (package and version and module):
+            other.append(f"block {index + 1} ({common.block_label(block) if isinstance(block, dict) else block})")
+        blocks.append({"package": package, "version": version, "module": module})
+    return blocks, other
 
 
-def update_ops(expected: dict, page: dict, localization: dict, locale: str) -> list[dict]:
-    """Only what an update may change: row content, settings, hiding an empty optional block,
-    adding a missing unbound block, static SEO text and the page look. Bindings stay as they are."""
-    route = expected["route"]
-    ops = []
-    current = {}
-    for block in page.get("blocks") or []:
-        package = common.block_identity(block)[0]
-        if package and package not in current:
-            current[package] = block
-    order = [common.block_identity(b)[0] for b in page.get("blocks") or []]
-    for want in expected["blocks"]:
-        block = current.get(want["package"])
-        if block is None:
-            if want["bindings"] or want["hidden"]:
-                continue
-            before = [b["package"] for b in expected["blocks"][: expected["blocks"].index(want)]]
-            index = max((order.index(p) + 1 for p in before if p in order), default=0)
-            order.insert(index, want["package"])
-            ops.append({
-                "op": "add_block", "route": route, "key": want["key"],
-                "package": want["package"], "version": want["version"], "index": index,
-            })
-            for field, value in want["fields"].items():
-                ops.append({"op": "set_block_field", "route": route, "key": want["key"], "field": field, "value": value})
-            continue
-        fields = common.block_fields(block)
-        for field, value in want["fields"].items():
-            if fields.get(field) != value:
-                ops.append({"op": "set_block_field", "route": route, "key": want["key"], "field": field, "value": value})
-        if want["hidden"] and block.get("hidden") is not True:
-            ops.append({"op": "hide_block", "route": route, "key": want["key"]})
-    seo = common.page_seo(page, localization, locale)
-    for field, value in expected["seo"].items():
-        if "value" in value and seo.get(field) != {"value": value["value"]}:
-            ops.append({"op": "set_page_seo", "route": route, "field": field, **value})
-    for key, value in expected["look"].items():
-        if page.get(key) != value:
-            ops.append({"op": "set_page_look", "route": route, "key": key, "value": value})
-    return ops
-
-
-def plan_page(manifest: dict, config: dict, structure: dict, localization: dict, type_name: str,
-              row: dict | None) -> tuple[dict, list[str], list[str]]:
-    route = common.route_for(manifest, type_name, row.get("provider") if row else None)
-    existing = common.find_page(structure, route)
-    expected, errors, notes = plan_model.desired_page(manifest, config, structure, type_name, row, existing)
-    if existing is None:
-        ops, action, now = create_ops(expected), "create", []
-    else:
-        locale = common.site_locale(manifest)
-        ops = update_ops(expected, existing, localization, locale)
-        action = "update" if ops else "unchanged"
-        now = verify_pages.compare_page(expected, existing, structure, localization, locale)[0]
-    return {
-        "page_type": type_name,
-        "route": route,
-        "provider": expected["provider"],
-        "action": action,
-        "page_id": existing.get("_id") if existing else None,
-        "expected": expected,
-        "ops": ops,
-        "differences_now": now,
-    }, errors, notes
-
-
-def build_plan(manifest: dict, config: dict, structure: dict, batch: dict,
-               localization: dict) -> tuple[dict, list[str]]:
-    structure, localization = common.data(structure), common.data(localization)
-    rows, errors = plan_model.batch_rows(batch)
+def plan_page(row: object, index: int, structure: dict, connections: dict, taken: set) -> tuple[dict | None, list[str], list[str]]:
+    """One row -> (page plan, errors, notes). Nothing is written."""
+    label = f"pages[{index}]"
+    if not isinstance(row, dict):
+        return None, [f"{label} must be an object"], []
+    errors = [f"{label}.{key} is required" for key in ROW_REQUIRED if not isinstance(row.get(key), str) or not row[key].strip()]
+    errors += [f"{label}.{key} is not a known key" for key in sorted(set(row) - ROW_KEYS)]
+    if errors:
+        return None, errors, []
+    label = row["path"]
+    notes: list[str] = []
+    method = row.get("method", "duplicate")
+    if method not in METHODS:
+        errors.append(f"{label}: method must be one of {', '.join(METHODS)}")
     try:
-        common.check_target(structure, config)
-    except common.CliError as exc:
-        errors.append(str(exc))
-    if common.site_connections(structure) is None:
-        errors.append(
-            "get-structure returned no valuesSystem.dataProviderConnections, so the pages' data "
-            "connections can't be read"
-        )
-    pages, notes = [], []
-    work = [("game", None)] + [
-        (type_name, row) for row in rows if isinstance(row, dict) for type_name in ("payment_provider", "combined")
-    ]
-    if not errors:
-        for type_name, row in work:
-            page, page_errors, page_notes = plan_page(manifest, config, structure, localization, type_name, row)
+        reference = common.find_page(structure, row["reference"])
+    except ValueError as exc:
+        return None, [f"{label}: {exc}"], []
+    if not reference:
+        return None, [f"{label}: the reference page {row['reference']} is not on the site"], []
+
+    dynamic = common.is_dynamic(reference)
+    pattern = common.DYNAMIC_PATH if dynamic else common.STATIC_PATH
+    if not pattern.fullmatch(row["path"]) or len(row["path"]) > 80:
+        kind = "one :param segment, as its dynamic reference has" if dynamic else "no :param, as its static reference has none"
+        errors.append(f"{label}: the path must be lowercase letters, digits and hyphens, at most 80 characters, with {kind}")
+    if row["path"] in taken:
+        errors.append(f"{label}: the path is already taken")
+    if len(row["name"]) > 80:
+        errors.append(f"{label}: the name is over 80 characters")
+    if not row["canonical"].startswith("https://"):
+        errors.append(f"{label}: canonical must be an https URL")
+
+    blocks, other = reference_blocks(reference)
+    by_package: dict[str, list[dict]] = {}
+    for block in reference.get("blocks") or []:
+        by_package.setdefault(common.block_identity(block)[0], []).append(block)
+
+    fields = row.get("fields", {})
+    if not isinstance(fields, dict) or not all(isinstance(v, dict) for v in fields.values()):
+        errors.append(f"{label}: fields must be {{block package: {{field: value}}}}")
+        fields = {}
+    for package, overrides in fields.items():
+        matches = by_package.get(package) or []
+        if len(matches) != 1:
+            errors.append(f"{label}: the reference has {len(matches)} {package} blocks; an override needs exactly one")
+            continue
+        current = common.block_fields(matches[0])
+        for field, value in overrides.items():
+            found, old = common.field_at(current, field)
+            if not found and method == "duplicate":
+                errors.append(f"{label}: {package} on the reference has no field {field}")
+            elif common.binding(old) or common.binding(value):
+                errors.append(f"{label}: {package} {field} is bound to data; game data is bound, never typed")
+
+    provider = None
+    path_connection = connections.get(str((reference.get("path") or {}).get("connectionId"))) if dynamic else None
+    wants_own = "mode" in row or "provider_input" in row
+    if not dynamic and (wants_own or method == "scratch" or "seo" in row):
+        errors.append(f"{label}: mode, provider_input, seo and method scratch apply to a dynamic reference only")
+    elif dynamic and not path_connection:
+        errors.append(f"{label}: the reference's paths connection is not in the backup")
+    elif dynamic and (wants_own or method == "scratch"):
+        provider_input = row.get("provider_input", dict(path_connection.get("input") or {}))
+        if not isinstance(provider_input, dict):
+            errors.append(f"{label}: provider_input must be an object")
+            provider_input = {}
+        if "mode" in row:
+            if not isinstance(row["mode"], str) or not row["mode"].strip():
+                errors.append(f"{label}: mode must be a non-empty string")
+            provider_input = {**provider_input, "mode": row["mode"]}
+        provider = {"id": path_connection.get("dataProviderId"), "input": provider_input}
+        project, mode = provider_input.get("publisherProjectId"), provider_input.get("mode")
+        if str(provider["id"]).startswith("ugc-d-") and project and mode:
+            if not errors and not common.catalog_has_games(str(project), str(mode)):
+                errors.append(f"{label}: the catalog returns no games for mode {mode}; the page would have no paths")
+        else:
+            notes.append(f"{label}: the skill can't check that {provider['id']} returns at least one path for this input")
+
+    seo = row.get("seo", {})
+    if not isinstance(seo, dict) or set(seo) - set(common.SEO_FIELDS) or not all(isinstance(v, str) for v in seo.values()):
+        errors.append(f"{label}: seo must map {', '.join(common.SEO_FIELDS)} to provider outputs")
+    if method == "scratch":
+        if other:
+            errors.append(f"{label}: scratch needs a reference made of federated blocks only; {', '.join(other)} is not one")
+        notes.append(f"{label}: a block created from scratch takes the current schema of its version, which can "
+                     "have fields the reference block lacks; check the page in the Editor")
+    elif "seo" in row:
+        errors.append(f"{label}: seo applies to method scratch; a duplicate keeps the reference's SEO bindings")
+    if errors:
+        return None, errors, notes
+    return {
+        "path": row["path"],
+        "name": row["name"],
+        "method": method,
+        "kind": "dynamic" if dynamic else "static",
+        "reference": row["reference"],
+        "reference_page_id": str(reference.get("_id")),
+        "blocks": blocks,
+        "provider": provider,
+        "fields": fields,
+        "seo": seo,
+        "canonical": row["canonical"],
+    }, [], notes
+
+
+def render(batch: object, structure: dict, connections: dict, meta: dict, config: dict) -> tuple[dict | None, list[str]]:
+    rows = batch.get("pages") if isinstance(batch, dict) else None
+    if not isinstance(rows, list) or not rows:
+        return None, ['the batch must be {"pages": [ ... ]} with at least one row']
+    common.check_target(structure, config, for_write=False)
+    errors, notes, pages = [], [], []
+    taken = {common.page_route(page) for page in structure["pages"]}
+    if len(structure["pages"]) + len(rows) > common.PAGE_LIMIT:
+        errors.append(f"the site has {len(structure['pages'])} pages; {len(rows)} more would pass the limit of {common.PAGE_LIMIT}")
+    for index, row in enumerate(rows):
+        page, row_errors, row_notes = plan_page(row, index, structure, connections, taken)
+        errors += row_errors
+        notes += row_notes
+        if page:
             pages.append(page)
-            errors += [f"{page['route']}: {e}" for e in page_errors if f"{page['route']}: {e}" not in errors]
-            notes += [n for n in page_notes if n not in notes]
+            taken.add(page["path"])
+    if errors:
+        return None, errors
+    if common.is_published(structure):
+        notes.append("the site is published: its next publication ships these draft changes")
     plan = {
-        "version": 1,
-        "skill": "xla-pages",
-        "target": {
-            "merchant_id": config["merchant_id"],
-            "project_id": config["project_id"],
-            "site_slug": config["site_slug"],
-            "landing_id": structure.get("_id"),
-            "published": common.is_published(structure),
-        },
-        "manifest_sha256": common.canonical_hash(manifest),
-        "structure_sha256": common.structure_hash(structure),
-        "localization_sha256": common.canonical_hash(localization),
-        "rows": rows,
+        "plan_version": 2,
+        "site": {key: config[key] for key in ("merchant_id", "project_id", "site_slug")},
+        "backup": {"fingerprint": meta["fingerprint"], "taken_at": meta.get("taken_at")},
         "pages": pages,
         "notes": notes,
-        "never": ["publish", "write to the catalog or LiveOps", "write to the XLA Pages API"],
     }
-    plan["capabilities"] = cli_gate.needed(plan)
-    plan["updates_off"] = common.updates_blocked(pages, manifest, config)
-    if not errors:
-        errors += [e["message"] for e in plan_checks.validate(plan, manifest, config, structure)]
     plan["confirmation_id"] = common.confirmation_id(plan)
-    return plan, errors
+    return plan, []
 
 
-def summary(plan: dict) -> list[str]:
-    lines = []
-    for page in plan["pages"]:
-        blocks = ", ".join(f"{b['package']}@{b['version']}" for b in page["expected"]["blocks"])
-        lines.append(f"{page['action']} {page['route']} ({page['page_type']}, {len(page['ops'])} writes): {blocks}")
-        lines += [f"  now: {d}" for d in page["differences_now"]]
-    return lines
-
-
-def main(argv: list[str] | None = None) -> int:
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--batch", required=True, type=Path)
-    parser.add_argument("--backup-dir", required=True, type=Path, help="the folder backup.py wrote")
+    parser.add_argument("--backup-dir", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--config", type=Path, default=common.DEFAULT_CONFIG)
-    parser.add_argument("--output", type=Path, help="write the plan here instead of stdout")
-    args = parser.parse_args(argv)
+    args = parser.parse_args()
     try:
         config = common.load_config(args.config)
-        manifest = common.load_manifest()
-        structure = backup.load(args.backup_dir, config)
-        localization = backup.load_localization(args.backup_dir, config)
-        plan, errors = build_plan(manifest, config, structure, common.load_json(args.batch, "batch"), localization)
-    except (OSError, ValueError) as exc:
-        print(f"Plan failed: {exc}", file=sys.stderr)
-        return 1
+        structure, connections, meta = load_backup(args.backup_dir)
+        plan, errors = render(common.load_json(args.batch, "batch"), structure, connections, meta, config)
+    except (ValueError, common.CliError) as exc:
+        plan, errors = None, [str(exc)]
     if errors:
         print(json.dumps({"ok": False, "errors": errors}, indent=2, ensure_ascii=False))
         return 1
-    if args.output:
-        common.write_json(args.output, plan)
-    else:
-        print(json.dumps(plan, indent=2, ensure_ascii=False))
-    print("\n".join(summary(plan)), file=sys.stderr)
+    common.write_json(args.output, plan)
+    print(json.dumps({"ok": True, "plan": str(args.output), **plan}, indent=2, ensure_ascii=False))
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())
