@@ -38,6 +38,8 @@ one is used, so follow them; do not repeat them here or in a reply.
 - **Access is the publisher's sign-in.** These calls use the signed-in person's Publisher Account
   access. No key in `.env` is needed for them, so the `.env` rows below and
   [auth-credentials.md](references/auth-credentials.md) do not apply to a call made through a tool.
+  The tools take no merchant or project ID, as the server uses the project chosen at sign-in, so on a
+  write proposal made through a tool, name that project instead of showing IDs from `.env`.
   When a tool answers that access is missing or refused, say so in plain words and stop.
 - **The server asks for a confirm on every write. That is not the publisher's yes.** Get the yes
   this file already requires first, then make the write.
