@@ -29,12 +29,14 @@ brief) don't apply to these pages.
   live in the user's `.xsolla/xla-pages.json`, never in this repository (it's public):
 
   ```json
-  {"merchant_id": 0, "project_id": 0, "site_slug": "<slug>", "write_to_published_site": true}
+  {"merchant_id": 0, "project_id": 0, "site_slug": "<slug>", "write_to_published_site": false}
   ```
 
-  Add `.xsolla/` to the project's `.gitignore` before the first file goes there. The site is
-  live: `write_to_published_site: true` is the one exception to "never write to a published
-  site", and only for that configured site. Ask the user for these values if the file is missing.
+  Add `.xsolla/` to the project's `.gitignore` before the first file goes there. Ask the user
+  for these values if the file is missing. Start with `write_to_published_site: false`: the
+  site is live, and with `false` every write to it is refused. Set it to `true` only after the
+  flow has run on an unpublished copy and the user says to write to the live site. It is the
+  one exception to "never write to a published site", and only for that configured site.
 - **A copy first.** For a kind of row that has not run on this site before, point a second config
   at an unpublished copy of the site (`--config`) and run the whole flow there. A person makes
   the copy; this skill never duplicates or deletes a site.
