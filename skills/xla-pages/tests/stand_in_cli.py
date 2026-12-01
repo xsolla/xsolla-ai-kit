@@ -1,248 +1,282 @@
-"""A stateful stand-in for the `xsolla` CLI, for the xla-pages tests. It never touches a network.
+"""A stateful stand-in for `xsolla`: the Shop Builder behaviour the xla-pages scripts rely on.
 
-It keeps a Site Builder site in the shapes the Site Builder server code uses:
-site-level data connections in `valuesSystem.dataProviderConnections`, "#VC:" bound values in
-federated blocks, SEO texts in the localization, and the batch patch API behind `update-block`
-(entities block, page, site and valuesSystem).
-
-`capabilities="shipped"` answers --help like CLI 1.10.0 for the commands scripts/cli_gate.py
-needs (add-page --provider-id/--provider-input, create-block --block-version), so the write path
-can run end to end in tests. `capabilities="older"` answers like CLI 1.9.4, which has neither.
-`capabilities="unpinned"` is the case between them: create-block is there, without
---block-version. Every --help names the gated flags in a sentence too, which must not count.
-As the CLI's help says, create-block refuses a version the blocks service doesn't have and
-creates nothing.
-Every call is logged; any other command fails the test.
+It models what Xsolla CLI 1.10.0 did on a real XLA Pages site on 2026-11-30. All values are invented.
 """
 
 from __future__ import annotations
 
 import copy
+import itertools
 import json
-import sys
-from pathlib import Path
 
-TESTS = Path(__file__).resolve().parent
-FIXTURES = TESTS / "fixtures"
-sys.path.insert(0, str(TESTS.parent / "scripts"))
+MERCHANT, PROJECT, SLUG = 1001, 2002, "xla-pages-test"
+PATHS, DATA = "ugc-d-paths-games-provider-v2", "ugc-d-data-game-provider-v2"
+ROUTE = "#VC:conn-route-params:slug"
 
-import xla_common as common  # noqa: E402
-
-OLDER = {
-    ("shopbuilder", "add-page"): ["--slug", "--name", "--path"],
-    ("shopbuilder", "update-block"): ["--landing-id", "--data"],
-    ("shopbuilder", "update-many-localization"): ["--slug", "--data"],
-    ("shopbuilder", "get-structure"): ["--slug"],
-    ("shopbuilder", "get-localization"): ["--slug"],
+# The blocks service: {module: {version: (package, schema fields, default values)}}.
+CATALOG = {
+    "_xla-pages_hero": {"1.0.7": ("@xla-pages/hero",
+                                  ["title", "description", "image", "purchaseSku", "partnerName", "providerSlug"],
+                                  {"title": "Default title", "description": "", "image": "", "purchaseSku": "",
+                                   "coBrand": {"visible": True}, "provider": "none", "partnerName": "", "providerSlug": ""})},
+    "_xla-pages_top-up-packages": {"0.1.0": ("@xla-pages/top-up-packages", ["currencyName", "title"],
+                                              {"currencyName": "", "title": "", "provider": "none"})},
+    "_xla-pages_top-up": {"0.0.2": ("@xla-pages/top-up", ["gamesJson"], {"gamesJson": "", "providerId": "", "title": ""})},
+    "_xla-pages_faq": {"0.0.2": ("@xla-pages/faq", ["faqJson"], {"faqJson": "", "title": "FAQ"})},
 }
-SHIPPED = {
-    **OLDER,
-    ("shopbuilder", "add-page"): ["--slug", "--name", "--path", "--provider-id", "--provider-input"],
-    ("shopbuilder", "create-block"): ["--slug", "--page-id", "--module", "--block-version", "--position"],
+FLAGS = {
+    "duplicate-page": ["--slug", "--page-id"],
+    "update-page": ["--slug", "--page-id", "--name", "--path"],
+    "add-data-connection": ["--slug", "--page-id", "--provider-id", "--input"],
+    "update-block": ["--landing-id", "--data"],
+    "update-page-seo": ["--slug", "--page-id", "--canonical-url"],
+    "add-page": ["--slug", "--name", "--path", "--type", "--provider-id", "--provider-input"],
+    "create-block": ["--slug", "--page-id", "--module", "--block-version"],
+    "bind-block-field": ["--slug", "--block-id", "--connection-id", "--field", "--key"],
+    "bind-page-seo": ["--slug", "--page-id", "--connection-id", "--field", "--key"],
 }
-UNPINNED = {
-    **SHIPPED,
-    ("shopbuilder", "create-block"): ["--slug", "--page-id", "--module", "--position"],
-}
-TABLES = {"shipped": SHIPPED, "older": OLDER, "unpinned": UNPINNED}
-# What add-page seeds on a new page (native blocks, as CLI 1.9.4 does on a store landing).
-SEEDED = ["header", "leadGameSales", "description", "faq", "footer"]
 
 
-def load_fixture(name: str) -> dict:
-    return common.data(json.loads((FIXTURES / "site" / name).read_text(encoding="utf-8")))
-
-
-def load_site() -> dict:
-    return load_fixture("structure.json")
-
-
-def load_localization() -> dict:
-    return load_fixture("localization.json")
+class StandInError(Exception):
+    pass
 
 
 class StandInCli:
-    def __init__(self, site: dict | None = None, capabilities: str = "shipped", blank_flag: bool = False,
-                 sandbox: bool = False, localization: dict | None = None) -> None:
-        self.site = copy.deepcopy(site if site is not None else load_site())
-        self.localization = copy.deepcopy(localization if localization is not None else load_localization())
-        self.table = dict(TABLES[capabilities])
-        if blank_flag:
-            key = ("shopbuilder", "add-page")
-            self.table[key] = [*self.table[key], "--type"]
-        self.sandbox = sandbox
-        self.calls: list[tuple[str, ...]] = []
-        self.counter = 0
-        # Published versions per package, with their default values, from the reference blocks.
-        self.defaults: dict[tuple[str, str], dict] = {}
+    def __init__(self) -> None:
+        self.ids = (f"id{n:04d}" for n in itertools.count(1))
+        self.calls: list[list[str]] = []
+        self.flags = copy.deepcopy(FLAGS)
+        self.fail_on: str | None = None  # a command name that fails once reached
+        self.context = {"merchant_id": MERCHANT, "project_id": PROJECT}
+        self.connections: dict[str, dict] = {"conn-route-params": self._conn("conn-route-params", "route-params-provider", {})}
+        self.site = {"_id": "landing0001", "domain": SLUG, "merchantId": MERCHANT, "projectId": PROJECT,
+                     "metadata": {}, "pages": []}
+        shared = self._add_conn(DATA, {"publisherProjectId": "2002", "slug": ROUTE})
+        catalog = self._add_conn("ugc-d-catalog-games-provider-v2", {"publisherProjectId": "2002", "mode": "top_up"})
+        self._page("/payment/paysafecard", "Paysafecard", [
+            self._block("_xla-pages_hero", "1.0.7", {"title": "Pay with Paysafecard", "description": "Prepaid.",
+                                                     "image": "https://cdn.example/p.jpg",
+                                                     "coBrand": {"visible": True, "partnerName": "Paysafecard"}}),
+            self._block("_xla-pages_top-up", "0.0.2", {"gamesJson": f"#VC:{catalog}:gamesJson", "providerId": "paysafecard",
+                                                      "title": "Top up with Paysafecard"}),
+            self._block("_xla-pages_faq", "0.0.2", {"faqJson": "[]"}),
+        ], canonical="https://x.la/payment/paysafecard")
+        dynamic = self._page("/payment/paysafecard/:slug", "Cobrand Paysafecard", [], canonical="https://x.la/payment/paysafecard/:slug",
+                             provider_input={"publisherProjectId": "2002", "mode": "payment:11"})
+        own = dynamic["dataConnectionId"]
+        for block in (
+            self._block("_xla-pages_hero", "1.0.7", {"title": f"#VC:{shared}:title", "description": f"#VC:{shared}:shortDescription",
+                                                     "image": f"#VC:{shared}:cover", "purchaseSku": f"#VC:{shared}:sku",
+                                                     "coBrand": {"visible": True, "partnerName": "Paysafecard"},
+                                                     "provider": "paysafecard"}, drop=("partnerName", "providerSlug")),
+            self._block("_xla-pages_top-up-packages", "0.1.0", {"currencyName": f"#VC:{shared}:currencyName",
+                                                                "title": f"#VC:{shared}:title", "provider": "paysafecard"}),
+            self._block("_xla-pages_faq", "0.0.2", {"faqJson": f"#VC:{own}:faqJson"}),
+        ):
+            self._attach(dynamic, block)
+
+    # ------------------------------------------------------------------ building blocks
+
+    def _conn(self, cid: str, provider: str, provider_input: dict) -> dict:
+        return {"id": cid, "dataProviderId": provider, "input": provider_input, "usedBy": []}
+
+    def _add_conn(self, provider: str, provider_input: dict) -> str:
+        cid = next(self.ids)
+        self.connections[cid] = self._conn(cid, provider, provider_input)
+        return cid
+
+    def _block(self, module: str, version: str, fields: dict, drop: tuple = ()) -> dict:
+        if version not in CATALOG.get(module, {}):
+            raise StandInError(f"unknown version {version} of {module}")
+        package, schema, defaults = CATALOG[module][version]
+        values = {**copy.deepcopy(defaults), **fields, "translations": {"x": "L:" + next(self.ids)}}
+        for key in drop:
+            values.pop(key, None)
+        return {"_id": next(self.ids), "module": "federated", "devName": package, "hidden": False, "components": [],
+                "values": {"blockId": module, "version": version, "host": f"https://cdn.example/{module}/{version}/",
+                           "schema": {"properties": {name: {"type": "string"} for name in schema}},
+                           "internalBlockValues": values}}
+
+    def _attach(self, page: dict, block: dict) -> None:
+        page["blocks"].append(block)
+        for value in block["values"]["internalBlockValues"].values():
+            if isinstance(value, str) and value.startswith("#VC:"):
+                self._use(value.split(":")[1], f"block:{block['_id']}")
+
+    def _use(self, cid: str, usage: str) -> None:
+        if cid not in self.connections:
+            raise StandInError(f"unknown connection {cid}")
+        if usage not in self.connections[cid]["usedBy"]:
+            self.connections[cid]["usedBy"].append(usage)
+
+    def _unuse(self, cid: str, usage: str) -> None:
+        if cid in self.connections and usage in self.connections[cid]["usedBy"]:
+            self.connections[cid]["usedBy"].remove(usage)
+
+    def _page(self, path: str, name: str, blocks: list, canonical: str = "", provider_input: dict | None = None) -> dict:
+        page = {"_id": next(self.ids), "name": name, "blocks": [], "metadata": {}, "seo": {"canonicalUrl": canonical}}
+        usage = f"page:{page['_id']}"
+        if ":" in path:
+            match = [c for c in self.connections.values() if c["dataProviderId"] == PATHS and c["input"] == provider_input]
+            cid = match[0]["id"] if match else self._add_conn(PATHS, provider_input)
+            self._use(cid, usage)
+            page.update(path={"type": "dynamic", "pathSegment": path, "connectionId": cid}, providerId=PATHS,
+                        dataConnectionId=self._linked(provider_input, usage))
+        else:
+            page["path"] = {"type": "static", "pathSegment": path}
+        for block in blocks:
+            self._attach(page, block)
+        self.site["pages"].append(page)
+        return page
+
+    def _linked(self, provider_input: dict, usage: str) -> str:
+        cid = self._add_conn(DATA, {"publisherProjectId": provider_input.get("publisherProjectId"), "slug": ROUTE})
+        self._use(cid, usage)
+        self._use("conn-route-params", usage)
+        return cid
+
+    def page(self, path: str) -> dict | None:
+        return next((p for p in self.site["pages"] if p["path"]["pathSegment"] == path), None)
+
+    def _page_by_id(self, page_id: str) -> dict:
+        page = next((p for p in self.site["pages"] if p["_id"] == page_id), None)
+        if not page:
+            raise StandInError(f"page {page_id} not found")
+        return page
+
+    def _block_by_id(self, block_id: str) -> dict:
         for page in self.site["pages"]:
-            for block in page.get("blocks", []):
-                package, version = common.block_identity(block)
-                if package:
-                    self.defaults[(package, version)] = {
-                        key: (False if isinstance(value, bool) else "")
-                        for key, value in common.block_fields(block).items()
-                    }
+            for block in page["blocks"]:
+                if block["_id"] == block_id:
+                    return block
+        raise StandInError(f"block {block_id} not found")
 
-    # ---------------------------------------------------------------- plumbing
+    # ------------------------------------------------------------------ the CLI
 
-    def writes(self) -> list[tuple[str, ...]]:
-        return [call for call in self.calls if common.is_write(call)]
-
-    def next_id(self, prefix: str) -> str:
-        self.counter += 1
-        return f"{prefix}-{self.counter}"
+    def writes(self) -> list[list[str]]:
+        reads = {"get-structure", "get-localization", "list-data-connections", "list"}
+        return [call for call in self.calls if call[1] not in reads]
 
     def help(self, command: tuple[str, ...]) -> str:
-        flags = self.table.get(tuple(command))
-        if flags is None:
-            return "Usage:\n  xsolla shopbuilder [command]\n\nAvailable Commands:\n  add-block\n  add-page\n"
-        lines = ["Synthetic help. Some releases take --provider-id, --provider-input and --block-version.\n",
-                 f"Usage:\n  xsolla {' '.join(command)} [flags]\n", "Flags:"]
-        lines += [f"      {flag} string   synthetic help" for flag in flags]
-        return "\n".join(lines) + "\n"
+        name = command[-1]
+        if name not in self.flags:
+            return "Usage:\n  xsolla shopbuilder [command]\n"
+        lines = [f"Usage:\n  xsolla shopbuilder {name} [flags]\n", "Flags:"]
+        lines += [f"      {flag} string   A flag" for flag in self.flags[name]]
+        return "\n".join(lines) + "\n\nGlobal Flags:\n      --json   Emit pure JSON\n"
 
     def __call__(self, args: list[str]) -> object:
-        args = tuple(args)
-        self.calls.append(args)
-        options, flags, rest = {}, set(), list(args[2:])
-        while rest:
-            token = rest.pop(0)
-            if not token.startswith("--"):
-                raise AssertionError(f"stray argument {token!r} in {args}")
-            flags.add(token)
-            if rest and not rest[0].startswith("--"):
-                options[token] = rest.pop(0)
-        if args[:2] == ("config", "list"):
-            return {"ok": True, "data": {"merchant_id": self.site["merchantId"], "project_id": self.site["projectId"],
-                                         "sandbox": self.sandbox}}
-        command = args[:2]
-        if command not in self.table:
-            raise AssertionError(f"the stand-in CLI has no {' '.join(command)}")
-        allowed = set(self.table[command]) | {"--json"}
-        unknown = sorted(f for f in flags if f not in allowed)
-        if unknown:
-            raise common.CliError(f"unknown flag {unknown[0]}")
-        return getattr(self, "cmd_" + command[1].replace("-", "_"))(options, flags)
+        import xla_common as common
 
-    def page(self, page_id: str) -> dict:
-        return next(p for p in self.site["pages"] if p["_id"] == page_id)
+        self.calls.append(list(args))
+        group, name, rest = args[0], args[1], args[2:]
+        opts = dict(zip(rest[::2], rest[1::2]))
+        try:
+            if name == self.fail_on:
+                raise StandInError("the service refused the request")
+            if (group, name) == ("config", "list"):
+                return {"ok": True, "data": dict(self.context)}
+            if "--slug" in opts and opts["--slug"] != SLUG or "--landing-id" in opts and opts["--landing-id"] != self.site["_id"]:
+                raise StandInError("site not found")
+            handler = getattr(self, "_cmd_" + name.replace("-", "_"), None)
+            if not handler:
+                raise StandInError(f"unknown command {name}")
+            return {"ok": True, "data": handler(opts)}
+        except StandInError as exc:
+            raise common.CliError(f"xsolla {group} {name} failed: {exc}") from None
 
-    def block(self, block_id: str) -> dict:
-        return next(b for p in self.site["pages"] for b in p.get("blocks", []) if b["_id"] == block_id)
+    def _cmd_get_structure(self, opts: dict) -> dict:
+        return copy.deepcopy(self.site)
 
-    def connections(self) -> dict:
-        return self.site.setdefault("valuesSystem", {}).setdefault("dataProviderConnections", {})
+    def _cmd_list_data_connections(self, opts: dict) -> list:
+        return copy.deepcopy(list(self.connections.values()))
 
-    # ---------------------------------------------------------------- reads
+    def _cmd_get_localization(self, opts: dict) -> dict:
+        return {}
 
-    def cmd_get_structure(self, options: dict, flags: set) -> object:
-        if options["--slug"] != self.site["domain"]:
-            raise common.CliError("landing not found")
-        return {"ok": True, "data": copy.deepcopy(self.site)}
-
-    def cmd_get_localization(self, options: dict, flags: set) -> object:
-        return {"ok": True, "data": copy.deepcopy(self.localization)}
-
-    # ---------------------------------------------------------------- writes
-
-    def cmd_add_page(self, options: dict, flags: set) -> object:
-        path = options["--path"]
-        page_id = self.next_id("page")
-        blank = options.get("--type") == "blank"
-        page = {
-            "_id": page_id,
-            "name": options["--name"],
-            "path": {"type": "static", "pathSegment": path},
-            "theme": {"enabled": False} if blank else {"enabled": True, "input": {"bg": "#000000"}},
-            "blocks": [] if blank and self.site.get("layouts") else [
-                {"_id": self.next_id("seed"), "module": module, "values": {}} for module in SEEDED
-            ],
-            "seo": {},
-        }
-        texts = self.localization.setdefault("pages", {}).setdefault(page_id, {"texts": {}})["texts"]
-        for slot in ("title", "description", "ogImage"):
-            lid = f"L:{page_id}-seo-{slot}"
-            page["seo"][slot] = lid
-            texts[lid] = {"description": "", "translations": {}}
-        if "--provider-id" in options:
-            # As the server's add-page: reuse a paths connection with the same provider and input,
-            # add the route-params usage, and hand out the id of the linked data connection,
-            # which the client writes.
-            given = json.loads(options["--provider-input"])
-            conns = self.connections()
-            reuse = next((c for c in conns.values() if c["dataProviderId"] == options["--provider-id"]
-                          and c["input"] == given), None)
-            if reuse is None:
-                reuse = {"id": self.next_id("conn"), "dataProviderId": options["--provider-id"],
-                         "input": given, "usedBy": []}
-                conns[reuse["id"]] = reuse
-            reuse["usedBy"].append(common.page_usage(page_id))
-            route_params = conns.setdefault(common.ROUTE_PARAMS_CONN_ID, {
-                "id": common.ROUTE_PARAMS_CONN_ID, "dataProviderId": common.ROUTE_PARAMS_PROVIDER_ID,
-                "input": {}, "usedBy": []})
-            route_params["usedBy"].append(common.page_usage(page_id))
-            page["path"] = {"type": "dynamic", "pathSegment": path, "connectionId": reuse["id"]}
-            page["dataConnectionId"] = self.next_id("dataconn")
+    def _cmd_duplicate_page(self, opts: dict) -> dict:
+        source = self._page_by_id(opts["--page-id"])
+        page = copy.deepcopy(source)
+        page.update(_id=next(self.ids), name=source["name"] + " duplicate", metadata={"duplicatedFrom": source["_id"]}, blocks=[])
+        usage = f"page:{page['_id']}"
+        page["path"] = {**source["path"], "pathSegment": source["path"]["pathSegment"].replace("/:", "-duplicate/:")
+                        if ":" in source["path"]["pathSegment"] else source["path"]["pathSegment"] + "-duplicate"}
+        if page["path"]["type"] == "dynamic":
+            self._use(page["path"]["connectionId"], usage)
+            page["dataConnectionId"] = self._linked(self.connections[source["dataConnectionId"]]["input"], usage)
+        for block in source["blocks"]:
+            clone = copy.deepcopy(block)
+            clone["_id"] = next(self.ids)
+            fields = clone["values"]["internalBlockValues"]
+            for key, value in fields.items():
+                if isinstance(value, str) and value.startswith(f"#VC:{source.get('dataConnectionId')}:"):
+                    fields[key] = value.replace(source["dataConnectionId"], page["dataConnectionId"], 1)
+            self._attach(page, clone)
         self.site["pages"].append(page)
-        return {"ok": True, "data": copy.deepcopy(page)}
+        return {"page": copy.deepcopy(page), "connections": {}}
 
-    def cmd_create_block(self, options: dict, flags: set) -> object:
-        if options["--slug"] != self.site["domain"]:
-            raise common.CliError("landing not found")
-        page = self.page(options["--page-id"])
-        if "--block-version" not in options:
-            block = {"_id": self.next_id("block"), "module": options["--module"], "values": {}}
-        else:
-            package, version = options["--module"], options["--block-version"]
-            if (package, version) not in self.defaults:
-                # An unknown block or version is an error and creates nothing.
-                raise common.CliError(f"{package}@{version} is not in the blocks service")
-            block = {
-                "_id": self.next_id("block"), "module": "federated", "hidden": False,
-                "values": {"host": "https://blocks.example.invalid/", "blockId": package, "version": version,
-                           "internalBlockValues": copy.deepcopy(self.defaults[(package, version)]),
-                           "resources": {"localizedValues": {}, "media": {}}},
-            }
-        position = int(options.get("--position", len(page["blocks"])))
-        page["blocks"].insert(position, block)
-        return None  # its help lists no response body; what the real CLI prints is not verified
+    def _cmd_update_page(self, opts: dict) -> dict:
+        page = self._page_by_id(opts["--page-id"])
+        if self.page(opts["--path"]) not in (None, page):
+            raise StandInError("PAGE_PATH_IS_TAKEN")
+        page["name"] = opts["--name"]
+        page["path"]["pathSegment"] = opts["--path"]
+        return copy.deepcopy(page)
 
-    def cmd_update_block(self, options: dict, flags: set) -> object:
-        for change in json.loads(options["--data"]).values():
-            kind = change["type"]
-            if kind == "page":
-                target = self.page(change["id"])
-            elif kind == "block":
-                target = self.block(change["id"])
-            elif kind == "valuesSystem":
-                if change["id"] != common.VALUES_SYSTEM_ID:
-                    raise common.CliError("valuesSystem not found")
-                target = self.site.setdefault("valuesSystem", {})
-            else:
-                target = self.site
-            for patch in change["patches"]:
-                parent = target
-                for segment in patch["path"][:-1]:
-                    if isinstance(parent, dict) and segment not in parent:
-                        parent[segment] = {}  # as patch-values-system: create intermediates
-                    parent = parent[segment]
-                last = patch["path"][-1]
-                if patch["op"] == "remove":
-                    del parent[last]
-                elif patch["op"] == "add" and isinstance(parent, list):
-                    parent.insert(last, patch["value"])
-                else:
-                    parent[last] = patch["value"]
-        return {"ok": True}
+    def _cmd_add_data_connection(self, opts: dict) -> dict:
+        cid = self._add_conn(opts["--provider-id"], json.loads(opts["--input"]))
+        self._use(cid, f"page:{self._page_by_id(opts['--page-id'])['_id']}")
+        return copy.deepcopy(self.connections[cid])
 
-    def cmd_update_many_localization(self, options: dict, flags: set) -> object:
-        body = json.loads(options["--data"])
-        for scope, values in body["perScopeValues"].items():
-            texts = (self.localization.setdefault("common", {}) if scope == "common"
-                     else self.localization.setdefault("pages", {}).setdefault(scope, {"texts": {}})["texts"])
-            for lid, value in values.items():
-                entry = texts.setdefault(lid, {"description": "", "translations": {}})
-                entry["description"] = value["description"]
-                entry.setdefault("translations", {})[body["locale"]] = value["translation"]
-        return {"ok": True}
+    def _cmd_update_block(self, opts: dict) -> dict:
+        for change in json.loads(opts["--data"]).values():
+            target = self._page_by_id(change["id"]) if change["type"] == "page" else self._block_by_id(change["id"])
+            for item in change["patches"]:
+                if change["type"] == "page" and item["path"] == ["path", "connectionId"]:
+                    self._repoint(target, item["value"])
+                    continue
+                node = target
+                for part in item["path"][:-1]:
+                    node = node[part]
+                if item["op"] == "replace" and item["path"][-1] not in node:
+                    raise StandInError("replace of a missing path")
+                node[item["path"][-1]] = item["value"]
+        return {}
+
+    def _repoint(self, page: dict, new_id: str) -> None:
+        """The server moves the page's usage and gives the page a fresh data connection. The old
+        data connection stays while blocks are still bound to it."""
+        usage, old = f"page:{page['_id']}", page["path"]["connectionId"]
+        self._unuse(old, usage)
+        self._use(new_id, usage)
+        page["path"]["connectionId"] = new_id
+        self._unuse(page["dataConnectionId"], usage)
+        if not self.connections[page["dataConnectionId"]]["usedBy"]:
+            del self.connections[page["dataConnectionId"]]
+        page["dataConnectionId"] = self._linked(self.connections[new_id]["input"], usage)
+
+    def _cmd_update_page_seo(self, opts: dict) -> dict:
+        self._page_by_id(opts["--page-id"])["seo"]["canonicalUrl"] = opts["--canonical-url"]
+        return {}
+
+    def _cmd_add_page(self, opts: dict) -> dict:
+        if self.page(opts["--path"]):
+            raise StandInError("PAGE_PATH_IS_TAKEN")
+        return copy.deepcopy(self._page(opts["--path"], opts["--name"], [], provider_input=json.loads(opts["--provider-input"])))
+
+    def _cmd_create_block(self, opts: dict) -> dict:
+        block = self._block(opts["--module"], opts["--block-version"], {})
+        self._attach(self._page_by_id(opts["--page-id"]), block)
+        return {"created": True, "blockId": block["_id"]}
+
+    def _cmd_bind_block_field(self, opts: dict) -> dict:
+        block = self._block_by_id(opts["--block-id"])
+        if opts["--field"] not in block["values"]["schema"]["properties"]:
+            raise StandInError(f"Field \"{opts['--field']}\" is not in the block schema")
+        self._use(opts["--connection-id"], f"block:{block['_id']}")
+        block["values"]["internalBlockValues"][opts["--field"]] = f"#VC:{opts['--connection-id']}:{opts['--key']}"
+        return {}
+
+    def _cmd_bind_page_seo(self, opts: dict) -> dict:
+        self._page_by_id(opts["--page-id"]).setdefault("seoBindings", {})[opts["--field"]] = opts["--key"]
+        return {}

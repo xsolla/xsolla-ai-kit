@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The write gate: does the installed CLI's --help list every command and flag the plan needs?
+"""Say whether the installed CLI can apply a plan: every command and flag it needs is in --help.
 
-It reads `xsolla <command> --help` only. The CLI version number is never checked. The table
-below is the one source of the commands and flags the writes need; on a CLI that lacks one of
-them, the gate fails and nothing is written.
+The CLI version number is not checked. Reads `--help` only.
+
+    python3 -I cli_gate.py --plan <run>/plan.json
 """
 
 from __future__ import annotations
@@ -13,93 +13,52 @@ import json
 import sys
 from pathlib import Path
 
-SCRIPTS_DIR = str(Path(__file__).resolve().parent)
-if SCRIPTS_DIR not in sys.path:
-    sys.path.insert(0, SCRIPTS_DIR)
-
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import xla_common as common  # noqa: E402
 
-# capability -> (command, flags its --help must list). When the CLI ships these under other
-# names, change this table and the scripts that call them together.
-# Connections, bindings, settings, hiding, the page look and the canonical URL go through
-# update-block's batch patches (entities block, page and valuesSystem); SEO texts through
-# update-many-localization. Xsolla CLI 1.10.0 has the rest: add-page takes a dynamic page's
-# paths provider (providerId, providerInput), and create-block adds a block from the blocks
-# service at an exact version (--block-version; an unknown version is an error and creates
-# nothing). The deprecated add-block has no exact version and is never called.
-CAPABILITIES = {
-    "add-page": (("shopbuilder", "add-page"), ("--slug", "--name", "--path")),
-    "add-page-dynamic": (("shopbuilder", "add-page"), ("--provider-id", "--provider-input")),
-    "add-block-pinned": (
-        ("shopbuilder", "create-block"),
-        ("--slug", "--page-id", "--module", "--block-version", "--position"),
-    ),
-    "update-block": (("shopbuilder", "update-block"), ("--landing-id", "--data")),
-    "update-many-localization": (("shopbuilder", "update-many-localization"), ("--slug", "--data")),
-}
-# Used when present: a blank page (page type "blank"), so add-page seeds nothing to delete.
-OPTIONAL = {"add-page-blank": (("shopbuilder", "add-page"), ("--type",))}
+
+def needed_commands(plan: dict) -> list[str]:
+    needed = {"update-page-seo"}
+    for page in plan.get("pages", []):
+        if page["method"] == "scratch":
+            needed |= {"add-page", "create-block", "bind-block-field", "update-block"}
+            if page.get("seo"):
+                needed.add("bind-page-seo")
+        else:
+            needed |= {"duplicate-page", "update-page"}
+            if page.get("provider"):
+                needed |= {"add-data-connection", "update-block"}
+            if page.get("fields"):
+                needed.add("update-block")
+    return sorted(needed)
 
 
-def needed(plan: dict) -> list[str]:
-    """The capabilities the plan's writes need, in a stable order."""
-    names: set[str] = set()
-    for page in plan.get("pages") or []:
-        for op in page.get("ops") or []:
-            kind = op.get("op")
-            if kind == "create_page":
-                names |= {"add-page", "update-block"}
-                if op.get("kind") == "dynamic":
-                    names.add("add-page-dynamic")
-            elif kind == "add_block":
-                names.add("add-block-pinned")
-            elif kind in ("set_block_field", "hide_block", "set_page_look", "add_data_connection", "bind_field"):
-                names.add("update-block")
-            elif kind == "set_page_seo":
-                names.add("update-block")
-                if op.get("field") != "canonical":
-                    names.add("update-many-localization")
-    return [name for name in CAPABILITIES if name in names]
-
-
-def check(names: list[str], table: dict = CAPABILITIES) -> list[dict]:
-    """Every capability in `names` that --help doesn't list, with what is missing."""
-    help_cache: dict[tuple, str] = {}
-    missing = []
-    for name in names:
-        command, flags = table[name]
-        if command not in help_cache:
-            help_cache[command] = common.execute_help(command)
-        text = help_cache[command]
-        if not common.has_command(text, command):
-            missing.append({"capability": name, "command": "xsolla " + " ".join(command), "missing": ["the command"]})
+def missing(plan: dict) -> list[str]:
+    """What the CLI lacks for this plan, e.g. "duplicate-page" or "create-block --block-version"."""
+    lacking = []
+    for command in needed_commands(plan):
+        text = common.execute_help(("shopbuilder", command))
+        if not common.has_command(text, ("shopbuilder", command)):
+            lacking.append(command)
             continue
-        absent = [flag for flag in flags if not common.has_flag(text, flag)]
-        if absent:
-            missing.append({"capability": name, "command": "xsolla " + " ".join(command), "missing": absent})
-    return missing
+        flags = common.help_flags(text)
+        lacking += [f"{command} {flag}" for flag in common.WRITE_FLAGS[command] if flag not in flags]
+    return lacking
 
 
-def has(name: str) -> bool:
-    table = {**CAPABILITIES, **OPTIONAL}
-    return not check([name], table)
-
-
-def main(argv: list[str] | None = None) -> int:
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--plan", type=Path, help="check what this plan's writes need")
-    group.add_argument("--all", action="store_true", help="check every capability in the table")
-    args = parser.parse_args(argv)
+    parser.add_argument("--plan", required=True, type=Path)
+    args = parser.parse_args()
     try:
-        names = list(CAPABILITIES) if args.all else needed(common.load_json(args.plan, "plan"))
-    except (OSError, ValueError) as exc:
-        print(f"Gate failed: {exc}", file=sys.stderr)
+        plan = common.load_json(args.plan, "plan")
+        lacking = missing(plan)
+    except (ValueError, KeyError) as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}, indent=2))
         return 1
-    missing = check(names)
-    print(json.dumps({"ok": not missing, "needed": names, "missing": missing}, indent=2))
-    return 0 if not missing else 1
+    print(json.dumps({"ok": not lacking, "needs": needed_commands(plan), "missing": lacking}, indent=2))
+    return 0 if not lacking else 1
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())

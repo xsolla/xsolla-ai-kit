@@ -1,228 +1,145 @@
 #!/usr/bin/env python3
-"""Read the pages back and compare them with the plan's manifest pages, one report per page.
+"""Read the planned pages back from the site and compare each with its reference page. Reads only.
 
-For each page: pass, or the exact difference (blocks, order, versions, hidden flags, fields,
-bindings, data connections, SEO, page look). For a page that existed before the run, the set
-of data bindings must be identical before and after. Also computes the manifest's acceptance
-numbers. Reads the Site Builder shapes xla_common describes: site-level data connections,
-"#VC:" bound values and SEO texts in the localization.
+A page passes when it has the reference's blocks at the same versions, the same field-to-output
+bindings to a connection with the reference's provider and input, the same static values except
+the plan's overrides, its own data connection, the planned paths connection and canonical URL, and
+is not published.
+
+    python3 -I verify_pages.py --plan <run>/plan.json --backup-dir <run>/backup
 """
 
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import sys
 from pathlib import Path
 
-SCRIPTS_DIR = str(Path(__file__).resolve().parent)
-if SCRIPTS_DIR not in sys.path:
-    sys.path.insert(0, SCRIPTS_DIR)
-
-import plan_checks  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import xla_common as common  # noqa: E402
+from backup import load_backup  # noqa: E402
 
 
-def connection_identity(conn: dict) -> tuple:
-    return (conn.get("provider"), common.canonical_hash(conn.get("input")))
+def with_overrides(value: object, field: str, overrides: dict) -> object:
+    """The reference's value of a top-level field, with the plan's dotted overrides applied."""
+    value = copy.deepcopy(value)
+    for dotted, new in overrides.items():
+        parts = dotted.split(".")
+        if parts[0] != field:
+            continue
+        if len(parts) == 1:
+            value = new
+            continue
+        node = value if isinstance(value, dict) else {}
+        value = node
+        for part in parts[1:-1]:
+            node = node.setdefault(part, {})
+        node[parts[-1]] = new
+    return value
 
 
-def describe_connection(conn: dict | None) -> str:
-    if not conn:
-        return "an unknown connection"
-    return f"{conn.get('provider')} {json.dumps(conn.get('input'), sort_keys=True)}"
+def source(connection: object) -> tuple | None:
+    """What a connection reads: its provider and input. None for a connection that is not there."""
+    if not isinstance(connection, dict):
+        return None
+    return connection.get("dataProviderId"), json.dumps(connection.get("input"), sort_keys=True)
 
 
-def binding_set(page: dict | None, structure: dict, localization: dict, locale: str) -> list[tuple]:
-    """Every data binding on the page, by block package, field, connection and output."""
+def verify_page(plan_page: dict, structure: dict, connections: dict, backup_structure: dict, backup_connections: dict) -> list[str]:
+    """The exact differences between a page on the site and what the plan promised. Empty = pass."""
+    page = common.find_page(structure, plan_page["path"])
     if not page:
-        return []
-    by_id = common.all_connections(structure)
-    found = []
-    for block in page.get("blocks") or []:
-        package = common.block_identity(block)[0] or common.block_label(block)
-        for field, binding in sorted(common.block_bindings(block).items()):
-            found.append((package, field, describe_connection(by_id.get(binding["connection"])), binding["output"]))
-    for field, value in sorted(common.page_seo(page, localization, locale).items()):
-        if "connection" in value:
-            found.append(("seo", field, describe_connection(by_id.get(value["connection"])), value["output"]))
-    return sorted(found)
+        return ["the page is not on the site"]
+    reference = common.find_page(backup_structure, plan_page["reference"])
+    problems = []
+    usage = f"page:{page.get('_id')}"
+    if page.get("name") != plan_page["name"]:
+        problems.append(f"the name is {page.get('name')!r}")
+    if ("dynamic" if common.is_dynamic(page) else "static") != plan_page["kind"]:
+        problems.append(f"the page is not {plan_page['kind']}")
+    if (page.get("metadata") or {}).get("publishedAt"):
+        problems.append("the page is published")
+    if (page.get("seo") or {}).get("canonicalUrl") != plan_page["canonical"]:
+        problems.append(f"the canonical URL is {(page.get('seo') or {}).get('canonicalUrl')!r}")
+
+    wanted = [(b["package"], b["version"]) for b in plan_page["blocks"]]
+    blocks = page.get("blocks") or []
+    if [common.block_identity(b) for b in blocks] != wanted:
+        problems.append("blocks are " + ", ".join(common.block_label(b) for b in blocks)
+                        + "; planned " + ", ".join(f"{p}@{v}" for p, v in wanted))
+        return problems
+    own = str(page.get("dataConnectionId"))
+    scratch = plan_page["method"] == "scratch"
+    for index, (block, ref_block) in enumerate(zip(blocks, reference.get("blocks") or [])):
+        package = wanted[index][0]
+        where = f"block {index + 1} {package}"
+        overrides = plan_page["fields"].get(package, {})
+        fields, ref_fields = common.block_fields(block), common.block_fields(ref_block)
+        for field, ref_value in ref_fields.items():
+            ref_bound = common.binding(ref_value)
+            if ref_bound:
+                # A repointed duplicate keeps its blocks on the connection it was cloned with, so the
+                # test is what the connection reads, not which id it has.
+                bound = common.binding(fields.get(field))
+                if not bound or bound[1] != ref_bound[1]:
+                    problems.append(f"{where} {field} is {fields.get(field)!r}, not bound to {ref_bound[1]}")
+                elif source(connections.get(bound[0])) != source(backup_connections.get(ref_bound[0])):
+                    problems.append(f"{where} {field} is bound to connection {bound[0]}, which does not read "
+                                    "what the reference's connection reads")
+            elif fields.get(field) != with_overrides(ref_value, field, overrides):
+                problems.append(f"{where} {field} is {fields.get(field)!r}")
+        for dotted, value in overrides.items():
+            if common.field_at(fields, dotted) != (True, value):
+                problems.append(f"{where} {dotted} is not {value!r}")
+        if not scratch and set(fields) - set(ref_fields):
+            problems.append(f"{where} has fields the reference lacks: {sorted(set(fields) - set(ref_fields))}")
+
+    if plan_page["kind"] == "dynamic":
+        path_id = str((page.get("path") or {}).get("connectionId"))
+        ref_path_id = str((reference.get("path") or {}).get("connectionId"))
+        path_connection = connections.get(path_id)
+        provider = plan_page.get("provider")
+        if not path_connection or usage not in (path_connection.get("usedBy") or []):
+            problems.append("the page has no paths connection that lists it")
+        elif provider and (path_connection.get("dataProviderId") != provider["id"] or path_connection.get("input") != provider["input"]):
+            problems.append(f"the paths connection is {path_connection.get('dataProviderId')} {json.dumps(path_connection.get('input'))}")
+        elif not provider and path_id != ref_path_id:
+            problems.append("the page does not share the reference's paths connection")
+        data_connection = connections.get(own)
+        if not data_connection or usage not in (data_connection.get("usedBy") or []):
+            problems.append("the page has no data connection that lists it")
+        elif own == str(reference.get("dataConnectionId")):
+            problems.append("the page shares the reference's data connection")
+    return problems
 
 
-def compare_page(expected: dict, page: dict | None, structure: dict, localization: dict,
-                 locale: str) -> tuple[list[str], dict]:
-    counts = {"outside": 0, "custom": 0, "hand_typed": 0}
-    if page is None:
-        return [f"the page {expected['route']} is missing"], counts
-    if common.site_connections(structure) is None:
-        return ["get-structure returned no valuesSystem, so data connections can't be read"], counts
-    diffs: list[str] = []
-    by_id = common.all_connections(structure)
-    connections = common.page_connections(structure, page)
-    wanted = {conn["key"]: conn for conn in expected["connections"]}
-    actual_ids = [connection_identity(c) for c in connections]
-    for key, conn in wanted.items():
-        if connection_identity(conn) not in actual_ids:
-            diffs.append(f"missing data connection {key} ({describe_connection(conn)})")
-    wanted_ids = [connection_identity(c) for c in wanted.values()]
-    for conn in connections:
-        if connection_identity(conn) not in wanted_ids:
-            diffs.append(f"extra data connection {describe_connection(conn)}")
-
-    def bound_right(actual: dict | None, want: dict) -> bool:
-        conn = by_id.get(actual.get("connection")) if isinstance(actual, dict) else None
-        want_conn = wanted.get(want["source"])
-        return (
-            conn is not None
-            and want_conn is not None
-            and connection_identity(conn) == connection_identity(want_conn)
-            and actual.get("output") == want["output"]
-        )
-
-    expected_packages = [block["package"] for block in expected["blocks"]]
-    seen: dict[str, dict] = {}
-    order: list[str] = []
-    for index, block in enumerate(page.get("blocks") or []):
-        package = common.block_identity(block)[0]
-        if common.has_custom_code(block):
-            counts["custom"] += 1
-            diffs.append(f"block {index + 1} ({common.block_label(block)}) is custom code")
-        if package not in expected_packages or package in seen:
-            counts["outside"] += 1
-            diffs.append(f"block {index + 1} ({common.block_label(block)}) is outside the manifest")
-            continue
-        seen[package] = block
-        order.append(package)
-
-    for want in expected["blocks"]:
-        package = want["package"]
-        block = seen.get(package)
-        if block is None:
-            diffs.append(f"missing block {package}@{want['version']}")
-            continue
-        version = common.block_identity(block)[1]
-        if version != want["version"]:
-            diffs.append(f"{package}: expected version {want['version']}, got {version}")
-        hidden = block.get("hidden") is True
-        if hidden != want["hidden"]:
-            diffs.append(
-                f"{package}: expected {'hidden' if want['hidden'] else 'visible'}, "
-                f"got {'hidden' if hidden else 'visible'}"
-            )
-        fields = common.block_fields(block)
-        for field, value in want["fields"].items():
-            if fields.get(field) != value:
-                diffs.append(f"{package} field {field}: expected {value!r}, got {fields.get(field)!r}")
-        bindings = common.block_bindings(block)
-        for field, bind in want["bindings"].items():
-            actual = bindings.get(field)
-            label = f"{bind['source']}.{bind['output']}"
-            if actual is None:
-                diffs.append(f"{package} field {field}: expected binding {label}, got none")
-                if fields.get(field) not in (None, "", [], {}):
-                    counts["hand_typed"] += 1
-                    diffs.append(f"{package} field {field}: holds a typed value instead of {label}")
-            elif not bound_right(actual, bind):
-                diffs.append(
-                    f"{package} field {field}: expected binding {label}, got "
-                    f"{describe_connection(by_id.get(actual['connection']))}.{actual['output']}"
-                )
-            elif common.block_usage(block.get("_id")) not in by_id[actual["connection"]]["usedBy"]:
-                diffs.append(f"{package} field {field}: its connection doesn't list the block in usedBy")
-        for field in sorted(set(bindings) - set(want["bindings"])):
-            diffs.append(f"{package} field {field}: bound, but the manifest lists no binding for it")
-
-    expected_order = [package for package in expected_packages if package in seen]
-    if order != expected_order:
-        diffs.append(f"block order differs: expected {expected_order}, got {order}")
-
-    seo = common.page_seo(page, localization, locale)
-    for field, want in expected["seo"].items():
-        actual = seo.get(field)
-        if "value" in want:
-            got = actual.get("value") if isinstance(actual, dict) else None
-            if got != want["value"]:
-                diffs.append(f"seo {field}: expected {want['value']!r}, got {got!r}")
-        elif not bound_right(actual, want):
-            diffs.append(f"seo {field}: expected binding {want['source']}.{want['output']}, got {actual!r}")
-    for key, value in expected["look"].items():
-        if page.get(key) != value:
-            diffs.append(f"page {key} differs from the reference page")
-    return diffs, counts
+def verify_plan(plan: dict, structure: dict, connections: dict, backup_structure: dict, backup_connections: dict) -> dict:
+    return {page["path"]: verify_page(page, structure, connections, backup_structure, backup_connections) or "pass"
+            for page in plan["pages"]}
 
 
-def verify(plan: dict, structure: dict, before: dict, manifest: dict, config: dict,
-           localization: dict, before_localization: dict) -> dict:
-    structure, before = common.data(structure), common.data(before)
-    localization, before_localization = common.data(localization), common.data(before_localization)
-    locale = common.site_locale(manifest)
-    style = sum(1 for e in plan_checks.validate(plan, manifest, config, before) if e["category"] == "style")
-    pages, totals = [], {"outside": 0, "custom": 0, "hand_typed": 0}
-    for planned in plan.get("pages") or []:
-        page = common.find_page(structure, planned["route"])
-        diffs, counts = compare_page(planned["expected"], page, structure, localization, locale)
-        if planned.get("action") != "create":
-            old = binding_set(common.find_page(before, planned["route"]), before, before_localization, locale)
-            new = binding_set(page, structure, localization, locale)
-            if old != new:
-                removed = [b for b in old if b not in new]
-                added = [b for b in new if b not in old]
-                diffs.append(f"the page's data bindings changed: removed {removed}, added {added}")
-        for key in totals:
-            totals[key] += counts[key]
-        pages.append({
-            "route": planned["route"],
-            "page_type": planned["page_type"],
-            "action": planned.get("action"),
-            "ok": not diffs,
-            "differences": diffs,
-        })
-    matching = sum(1 for page in pages if page["ok"])
-    percent = round(100 * matching / len(pages)) if pages else 100
-    acceptance = {
-        "blocks_outside_manifest": totals["outside"],
-        "theme_or_style_patches": style,
-        "custom_code_items": totals["custom"],
-        "hand_typed_game_data_fields": totals["hand_typed"],
-        "pages_matching_manifest": f"{percent}%",
-    }
-    ok = matching == len(pages) and style == 0 and not any(totals.values())
-    return {
-        "ok": ok,
-        "confirmation_id": plan.get("confirmation_id"),
-        "published": common.is_published(structure),
-        "pages": pages,
-        "acceptance": acceptance,
-    }
-
-
-def main(argv: list[str] | None = None) -> int:
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plan", required=True, type=Path)
-    parser.add_argument("--structure", required=True, type=Path, help="get-structure after the writes")
-    parser.add_argument("--localization", required=True, type=Path, help="get-localization after the writes")
-    parser.add_argument("--backup-dir", required=True, type=Path, help="the backup taken before the writes")
+    parser.add_argument("--backup-dir", required=True, type=Path)
     parser.add_argument("--config", type=Path, default=common.DEFAULT_CONFIG)
-    args = parser.parse_args(argv)
+    args = parser.parse_args()
     try:
-        import backup  # noqa: PLC0415
-
         config = common.load_config(args.config)
-        result = verify(
-            common.load_json(args.plan, "plan"),
-            common.load_json(args.structure, "structure"),
-            backup.load(args.backup_dir, config),
-            common.load_manifest(),
-            config,
-            common.load_json(args.localization, "localization"),
-            backup.load_localization(args.backup_dir, config),
-        )
-    except (OSError, ValueError, KeyError) as exc:
-        print(f"Verification failed: {exc}", file=sys.stderr)
+        plan = common.load_json(args.plan, "plan")
+        backup_structure, backup_connections, _ = load_backup(args.backup_dir)
+        structure, connections = common.read_site(config["site_slug"])
+        common.check_target(structure, config, for_write=False)
+        result = verify_plan(plan, structure, connections, backup_structure, backup_connections)
+    except (ValueError, KeyError, common.CliError) as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}, indent=2))
         return 1
-    print(json.dumps(result, indent=2, ensure_ascii=False))
-    return 0 if result["ok"] else 1
+    passed = all(value == "pass" for value in result.values())
+    print(json.dumps({"ok": passed, "pages": result}, indent=2, ensure_ascii=False))
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())
