@@ -45,14 +45,14 @@
 /skills/login-styling/                           @aspringut-xsolla @JavadManashti @y-klochikhin
 
 # Payments and go-live
-/skills/headless-checkout-integration/           @y-klochikhin @JavadManashti
-/skills/shop-setup/                              @y-klochikhin @JavadManashti
-/skills/merchant-setup/                          @y-klochikhin @JavadManashti
-/skills/production/                              @y-klochikhin @JavadManashti
+/skills/headless-checkout-integration/           @y-klochikhin @e-chernykh
+/skills/shop-setup/                              @y-klochikhin @e-chernykh
+/skills/merchant-setup/                          @y-klochikhin @e-chernykh
+/skills/production/                              @y-klochikhin @e-chernykh
 
 # Webhooks — metadata owner is e.chernykh, who has no GitHub access to this repo
 # yet. Payments reviews it until then; replace the handle once access is granted.
-/skills/webhooks-impl/                           @y-klochikhin @JavadManashti
+/skills/webhooks-impl/                           @y-klochikhin @e-chernykh
 
 # Quest Platform
 /skills/quest-setup/                             @raliyev-xsolla @JavadManashti @y-klochikhin
@@ -70,11 +70,11 @@
 /.cursor/skills/catalog-design/                  @p-sanachev @JavadManashti @y-klochikhin
 /.cursor/skills/login-setup/                     @mabujalala @JavadManashti @y-klochikhin
 /.cursor/skills/login-styling/                   @aspringut-xsolla @JavadManashti @y-klochikhin
-/.cursor/skills/headless-checkout-integration/   @y-klochikhin @JavadManashti
-/.cursor/skills/shop-setup/                      @y-klochikhin @JavadManashti
-/.cursor/skills/merchant-setup/                  @y-klochikhin @JavadManashti
-/.cursor/skills/production/                      @y-klochikhin @JavadManashti
-/.cursor/skills/webhooks-impl/                   @y-klochikhin @JavadManashti
+/.cursor/skills/headless-checkout-integration/   @y-klochikhin @e-chernykh
+/.cursor/skills/shop-setup/                      @y-klochikhin @e-chernykh
+/.cursor/skills/merchant-setup/                  @y-klochikhin @e-chernykh
+/.cursor/skills/production/                      @y-klochikhin @e-chernykh
+/.cursor/skills/webhooks-impl/                   @y-klochikhin @e-chernykh
 /.cursor/skills/quest-setup/                     @raliyev-xsolla @JavadManashti @y-klochikhin
 /.cursor/skills/nocode-shop-setup/               @apyanzin-xsolla @JavadManashti @y-klochikhin
 /.cursor/skills/shop-builder-assembly/           @apyanzin-xsolla @JavadManashti @y-klochikhin
