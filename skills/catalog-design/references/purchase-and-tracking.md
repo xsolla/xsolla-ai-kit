@@ -1,6 +1,6 @@
 # Purchase flows and order tracking
 
-Verified via the official Xsolla MCP on 2026-06-11.
+Verified via the Xsolla Docs MCP on 2026-06-11.
 Main doc: [Basic purchase flow → Sell items](https://developers.xsolla.com/api/catalog/payment-client-side/create-order-with-item#section/basic-purchase-flow/Sell-items).
 
 ## Choosing a purchase flow

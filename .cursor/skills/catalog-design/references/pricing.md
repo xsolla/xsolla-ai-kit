@@ -1,6 +1,6 @@
 # Pricing: local prices and regional restrictions
 
-Verified via the official Xsolla MCP on 2026-06-11.
+Verified via the Xsolla Docs MCP on 2026-06-11.
 Main doc: [Local prices](https://developers.xsolla.com/items-catalog/catalog-features/pricing-policy/).
 
 ## Recommendation
@@ -30,7 +30,7 @@ Pass a `prices` array in the admin create/update calls of **any** item type
   `prices[].amount` as a string, but the live API rejects strings with
   `422 "String value found, but a number is required"` and accepts numbers (verified on
   sandbox, 2026-06-11). Send **numbers** for every item type; if a 422 mentions value
-  types, re-check the schema via the Xsolla MCP and try the other representation.
+  types, re-check the schema via the Xsolla Docs MCP and try the other representation.
 - Bulk upload: CSV import in Publisher Account (columns `SKU,Country,Currency,Amount,IsDefault`
   + `Platform` for game keys) or [Import items via JSON file](https://developers.xsolla.com/api/catalog/connector-admin/import-items-from-external-file/).
 - Virtual currency prices go in `vc_prices` instead.
