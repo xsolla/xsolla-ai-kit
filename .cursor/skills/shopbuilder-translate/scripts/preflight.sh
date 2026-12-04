@@ -4,6 +4,7 @@
 # apply.sh checks the CLI's project before the first write.
 # There is no production-project denylist.
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/referrer.sh"
 
 RED=$'\033[31m'; GRN=$'\033[32m'; YEL=$'\033[33m'; RST=$'\033[0m'
 fail=0

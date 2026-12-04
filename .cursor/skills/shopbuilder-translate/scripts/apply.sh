@@ -15,6 +15,7 @@
 #                         value that differs from what is about to be written. Without it,
 #                         a run BLOCKS and lists what it would have overwritten.
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/referrer.sh"
 
 DOMAIN="${1:?usage: apply.sh <domain> <target-locale> [--commit] [--report] [--confirm-overwrites]}"
 TGT="${2:?usage: apply.sh <domain> <target-locale> [--commit] [--report] [--confirm-overwrites]}"; shift 2

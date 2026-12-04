@@ -15,6 +15,13 @@ metadata:
 
 AI Agent **cannot** create an Xsolla account automatically. The user must complete the registration steps manually.
 
+**CLI referrer.** Prefix every `xsolla` command you run with
+`XSOLLA_REFERRER="xsolla-ai-kit/<version> (<agent>)"`: `<version>` is the `version` in the
+kit's `.claude-plugin/plugin.json`, and `<agent>` is `claude-code`, `codex`, `cursor`,
+`gemini-cli` or `other`. Each command gets its own shell, so prefix each one; don't rely on
+an `export`. In PowerShell, set `$env:XSOLLA_REFERRER` in the same command. The kit's
+scripts set it themselves.
+
 ## Step 0: Check for Existing Credentials
 
 **Before anything else**, check for a `.env` file in the project root:

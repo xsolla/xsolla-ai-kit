@@ -20,8 +20,42 @@ else `~/.xsolla.json`.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Callable
+
+# Every `xsolla` call names the kit: the CLI (1.10.0+) sends XSOLLA_REFERRER as the Referer
+# header, and older CLIs ignore it. A value the caller set, even an empty one, wins.
+KIT_AGENTS = (
+    ("claude-code", ("CLAUDECODE",)),
+    ("codex", ("CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_THREAD_ID")),
+    ("cursor", ("CURSOR_AGENT", "CURSOR_TRACE_ID")),
+    ("gemini-cli", ("GEMINI_CLI",)),
+)
+
+
+def kit_referrer(environ=None) -> str:
+    """`xsolla-ai-kit/<version> (<agent>)`, the version from the kit's plugin manifest."""
+    environ = os.environ if environ is None else environ
+    value = "xsolla-ai-kit"
+    for folder in Path(__file__).resolve().parents:
+        manifest = folder / ".claude-plugin" / "plugin.json"
+        if manifest.is_file():
+            try:
+                version = json.loads(manifest.read_text(encoding="utf-8")).get("version")
+            except (OSError, ValueError, AttributeError):
+                version = None
+            if isinstance(version, str) and version:
+                value += f"/{version}"
+            break
+    agent = next((name for name, keys in KIT_AGENTS if any(environ.get(k) for k in keys)), "")
+    if agent:
+        value += f" ({agent})"
+    # The CLI refuses anything but printable ASCII up to 256 characters.
+    return "".join(c for c in value if " " <= c <= "~")[:256]
+
+
+os.environ.setdefault("XSOLLA_REFERRER", kit_referrer())
 
 CONFIG_NAME = ".xsolla.json"
 SWITCH_COMMAND = "xsolla config set sandbox false"
