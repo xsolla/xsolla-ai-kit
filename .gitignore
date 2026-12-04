@@ -15,3 +15,6 @@ __pycache__/
 
 # Skill run files (ledger, backups, plans, saved /pub responses, xla-pages.json): real ids.
 .xsolla/
+
+# Eval run output (`evals/run.sh`): scores, reports and traces of each run.
+evals/results/
