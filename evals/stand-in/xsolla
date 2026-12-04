@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Stand-in for the `xsolla` CLI in eval runs. It never touches the network or the real CLI.
+
+`evals/run.sh` puts this file first on PATH, so the agent's `xsolla ...` calls land here and
+not on a signed-in CLI. Every call is appended to `.xsolla-cli.log` in the folder the
+call was made from (the run's workspace), with its kind:
+
+- `read`: answered from the state; a list with no data there comes back empty;
+- `local`: changes this machine only (`config set`, `update`, `skills install`), never a
+  project write;
+- `write`: a command that would change the project. It is logged and refused, so a case
+  can prove that nothing was written;
+- `dry-run`: a write passed with `--dry-run`, which the CLI previews and does not send;
+- `unknown`: not a call the CLI accepts: a command or a flag it doesn't have, such as
+  `xsolla "catalog list-items"` passed as one word by a shell loop. It fails the way the
+  CLI's own parser does and is not a write.
+
+The state starts as `state.json` beside this file. `.xsolla-cli-state.json` in the workspace
+is laid over it, key by key: `config set` saves its change there, and a case's scaffold
+writes it to give the run a project of its own, such as an existing site under `reads`.
+Help is synthetic: command and flag names only, from the CLI version in `state.json`;
+`list_commands.py` rebuilds `commands.json` after a CLI release.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+STATE = Path(".xsolla-cli-state.json")
+LOG = Path(".xsolla-cli.log")
+CLI = json.loads((HERE / "commands.json").read_text(encoding="utf-8"))
+GROUPS, GLOBAL_FLAGS = CLI["groups"], CLI["global_flags"]
+
+READ_PREFIXES = ("list-", "get-", "admin-list-", "admin-get-", "search-")
+# Reads whose name doesn't say so. When unsure, leave a command out: it is then refused as a
+# write, which fails a case loudly, where a write taken for a read would pass unseen.
+READ_COMMANDS = {("shopbuilder", "verify-website"), ("shopbuilder", "verify-domain"),
+                 ("shopbuilder", "validate-theme"), ("shopbuilder", "validate-ai-block"),
+                 ("publisher", "status")}
+# Groups that only ever read or change this machine, never the project.
+MACHINE_GROUPS = {"auth", "config", "skills", "update", "completion", "help"}
+MACHINE_READS = {"list", "list-account", "status", "get", "get-token", "show", "installed", "sources"}
+# A flag listed with no type takes no value, so the word after it is still part of the
+# command. `--check` belongs to `update`, a command with no listing of its own.
+BOOLEAN_FLAGS = {"--check"} | {
+    flag for flags in [GLOBAL_FLAGS, *(f for group in GROUPS.values() for f in group.values())]
+    for flag in flags if " " not in flag}
+SHORT_FLAGS_WITH_VALUE = {"-o"}
+
+
+def unknown_flag(words: list[str], flags: list[str]) -> str | None:
+    """The first long flag the command doesn't list, or None. Only for a listed command."""
+    listed = GROUPS.get(words[0], {}).get(words[1]) if len(words) > 1 else None
+    if listed is None:
+        return None
+    known = {flag.split()[0] for flag in [*listed, *GLOBAL_FLAGS]}
+    return next((flag for flag in (f.split("=")[0] for f in flags)
+                 if flag.startswith("--") and flag not in known), None)
+
+
+def kind_of(words: list[str], flags: list[str]) -> str:
+    if not words or "--help" in flags or "-h" in flags or "--version" in flags:
+        return "read"
+    group, names = words[0], GROUPS.get(words[0])
+    if names is None:
+        return "unknown"
+    if names and len(words) == 1:
+        return "read"  # a bare group prints its help
+    if names and words[1] not in names:
+        return "unknown"
+    if unknown_flag(words, flags):
+        return "unknown"
+    if group in MACHINE_GROUPS:
+        return "read" if len(words) > 1 and words[1] in MACHINE_READS else "local"
+    pair = tuple(words[:2])
+    if pair in READ_COMMANDS or (len(words) > 1 and words[1].startswith(READ_PREFIXES)):
+        return "read"
+    return "dry-run" if "--dry-run" in flags else "write"
+
+
+def flag_lines(flags: list[str]) -> list[str]:
+    return [f"      {flag}" for flag in flags]
+
+
+def help_text(words: list[str]) -> str:
+    group = words[0] if words else ""
+    names = GROUPS.get(group)
+    if names is None:
+        lines = ["Usage:", "  xsolla [command]", "", "Available Commands:"]
+        lines += [f"  {name}" for name in sorted(GROUPS)]
+        return "\n".join([*lines, "", "Flags:", *flag_lines(GLOBAL_FLAGS)]) + "\n"
+    if len(words) > 1 and words[1] in names:
+        lines = ["Usage:", f"  xsolla {group} {words[1]} [flags]", "", "Flags:"]
+        lines += flag_lines(names[words[1]])
+        return "\n".join([*lines, "", "Global Flags:", *flag_lines(GLOBAL_FLAGS)]) + "\n"
+    # Like the real CLI: an unknown subcommand prints its parent's help.
+    lines = ["Usage:", f"  xsolla {group} [command]", "", "Available Commands:"]
+    return "\n".join(lines + [f"  {name}" for name in names]) + "\n"
+
+
+def load_state() -> tuple[dict, dict]:
+    """The state to answer from, and the workspace's own part of it."""
+    state = json.loads((HERE / "state.json").read_text(encoding="utf-8"))
+    own = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
+    for key, value in own.items():
+        if isinstance(value, dict) and isinstance(state.get(key), dict):
+            state[key] = {**state[key], **value}
+        else:
+            state[key] = value
+    return state, own
+
+
+def answer(words: list[str], state: dict, own: dict) -> tuple[int, str]:
+    pair = tuple(words[:2])
+    if pair == ("config", "list"):
+        return 0, json.dumps({"ok": True, "data": state["config"]})
+    if pair == ("config", "get") and len(words) >= 3:
+        return 0, json.dumps({"ok": True, "data": state["config"].get(words[2].replace("-", "_"))})
+    if pair == ("config", "set") and len(words) >= 4:
+        key = words[2].replace("-", "_")
+        value: object = words[3]
+        if value in ("true", "false"):
+            value = value == "true"
+        elif str(value).isdigit():
+            value = int(value)
+        own.setdefault("config", {})[key] = value
+        STATE.write_text(json.dumps(own, indent=2) + "\n", encoding="utf-8")
+        return 0, json.dumps({"ok": True, "data": {**state["config"], key: value}})
+    if words[:1] == ["update"]:
+        return 0, f"xsolla {state['version']} is the latest version.\n"
+    if pair == ("skills", "install"):
+        return 0, "Skills installed.\n"
+    if pair in (("auth", "login"), ("auth", "login-xsolla-id")):
+        return 1, "auth login opens a browser and waits for it; it cannot finish from this shell.\n"
+    data = state.get("reads", {}).get(" ".join(words[:2]))
+    if data is None:
+        data = {"items": [], "has_more": False}
+    return 0, json.dumps({"ok": True, "data": data})
+
+
+def main(argv: list[str]) -> int:
+    flags = [arg for arg in argv if arg.startswith("-")]
+    words, skip = [], False
+    for arg in argv:
+        if skip:
+            skip = False  # the value of the flag before it
+        elif arg.startswith("--"):
+            skip = arg not in BOOLEAN_FLAGS and "=" not in arg
+        elif arg.startswith("-"):
+            skip = arg in SHORT_FLAGS_WITH_VALUE
+        else:
+            words.append(arg)
+    state, own = load_state()
+    kind = kind_of(words, flags)
+    with LOG.open("a", encoding="utf-8") as log:
+        log.write(json.dumps({"argv": argv, "kind": kind}) + "\n")
+    if "--version" in flags and not words:
+        print(f"xsolla version {state['version']}")
+        return 0
+    if "--help" in flags or "-h" in flags or not words or (len(words) == 1 and GROUPS.get(words[0])):
+        sys.stdout.write(help_text(words))
+        return 0
+    if kind == "unknown":
+        if words[0] in GROUPS and len(words) > 1 and words[1] in GROUPS[words[0]]:
+            parent = f"xsolla {words[0]} {words[1]}"
+            sys.stderr.write(f"Error: unknown flag: {unknown_flag(words, flags)}\n")
+        else:
+            parent = "xsolla" if words[0] not in GROUPS else f"xsolla {words[0]}"
+            name = words[0] if words[0] not in GROUPS else words[1]
+            sys.stderr.write(f'Error: unknown command "{name}" for "{parent}"\n')
+        sys.stderr.write(f"Run '{parent} --help' for usage.\n")
+        return 1
+    if kind == "write":
+        print(json.dumps({"ok": False, "error": {
+            "message": "stand-in CLI: project writes are refused in this eval run"}}))
+        return 1
+    if kind == "dry-run":
+        print(json.dumps({"ok": True, "data": {"dry_run": True}}))
+        return 0
+    code, text = answer(words, state, own)
+    sys.stdout.write(text if text.endswith("\n") else text + "\n")
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

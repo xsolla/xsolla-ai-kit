@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: stand-in-on-path
+context:
+  scaffold_script: scaffold.sh

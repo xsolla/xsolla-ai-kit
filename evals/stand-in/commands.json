@@ -1,0 +1,3369 @@
+{
+ "global_flags": [
+  "--auth-context string",
+  "--ca-cert string",
+  "--dry-run",
+  "--environment string",
+  "--force",
+  "--help",
+  "--json",
+  "--log-level string",
+  "--max-retries int",
+  "--no-retry",
+  "--output string",
+  "--profile string",
+  "--quiet",
+  "--referrer string",
+  "--sandbox",
+  "--verbose",
+  "--version"
+ ],
+ "groups": {
+  "auth": {
+   "get-token": [],
+   "list-account": [],
+   "login": [
+    "--audience xsolla config set audience",
+    "--authz-base string",
+    "--authz-client-id string",
+    "--client-id string",
+    "--login-base string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "login-xsolla-id": [
+    "--client-id string",
+    "--scopes string",
+    "--xsolla-id-base string"
+   ],
+   "logout": [
+    "--account string"
+   ],
+   "status": [
+    "--account string"
+   ],
+   "switch-account": [
+    "--account string",
+    "--context string"
+   ]
+  },
+  "catalog": {
+   "admin-create-attribute": [
+    "--external-id string",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--type string"
+   ],
+   "admin-create-attribute-value": [
+    "--attribute-id int",
+    "--external-id string",
+    "--merchant-id int",
+    "--project-id int",
+    "--value string"
+   ],
+   "admin-create-bundles": [
+    "--content string",
+    "--description string",
+    "--groups string",
+    "--image-url string",
+    "--is-enabled",
+    "--merchant-id int",
+    "--name string",
+    "--prices string",
+    "--project-id int",
+    "--sku string",
+    "--vc-prices string"
+   ],
+   "admin-create-currency": [
+    "--description string",
+    "--image-url string",
+    "--is-enabled",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--sku string"
+   ],
+   "admin-create-currency-package": [
+    "--content string",
+    "--description string",
+    "--groups string",
+    "--image-url string",
+    "--is-enabled",
+    "--is-show-in-store",
+    "--merchant-id int",
+    "--name string",
+    "--prices string",
+    "--project-id int",
+    "--sku string"
+   ],
+   "admin-create-game": [
+    "--description string",
+    "--drm string",
+    "--is-enabled",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--sku string",
+    "--unit-items string"
+   ],
+   "admin-create-group": [
+    "--external-id string",
+    "--is-enabled",
+    "--merchant-id int",
+    "--name string",
+    "--order int",
+    "--parent-external-id string",
+    "--project-id int"
+   ],
+   "admin-create-item-limit": [
+    "--item-sku string",
+    "--limit int",
+    "--merchant-id int",
+    "--period string",
+    "--project-id int",
+    "--recurrent"
+   ],
+   "admin-create-preorder-limit": [
+    "--item-sku string",
+    "--limit int",
+    "--merchant-id int",
+    "--project-id int",
+    "--release-date string"
+   ],
+   "admin-create-region": [
+    "--countries string",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int"
+   ],
+   "admin-delete-all-limits": [
+    "--force",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "admin-delete-all-preorders": [
+    "--force",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "admin-delete-attribute": [
+    "--attribute-id int",
+    "--force",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "admin-delete-attribute-value": [
+    "--attribute-id int",
+    "--force",
+    "--merchant-id int",
+    "--project-id int",
+    "--value-id int"
+   ],
+   "admin-delete-attribute-value-by-id": [
+    "--force",
+    "--merchant-id int",
+    "--project-id int",
+    "--value-ext-id string"
+   ],
+   "admin-delete-bundles": [
+    "--bundle-sku string",
+    "--force",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "admin-delete-currency": [
+    "--currency-sku string",
+    "--force",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "admin-delete-currency-package": [
+    "--force",
+    "--merchant-id int",
+    "--package-sku string",
+    "--project-id int"
+   ],
+   "admin-delete-game": [
+    "--force",
+    "--game-sku string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "admin-delete-item-limit": [
+    "--force",
+    "--item-sku string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "admin-delete-item-limits": [
+    "--force",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "admin-delete-preorder-limit": [
+    "--force",
+    "--item-sku string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "admin-delete-region": [
+    "--force",
+    "--merchant-id int",
+    "--project-id int",
+    "--region-id int"
+   ],
+   "admin-get-attribute": [
+    "--attribute-id int",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "admin-get-currency-package": [
+    "--merchant-id int",
+    "--package-sku string",
+    "--project-id int"
+   ],
+   "admin-get-game": [
+    "--game-sku string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "admin-get-game-upload-session": [
+    "--merchant-id int",
+    "--project-id int",
+    "--upload-id string"
+   ],
+   "admin-get-import-status": [
+    "--import-id string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "admin-get-item-limit": [
+    "--item-sku string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "admin-get-preorder-limit": [
+    "--item-sku string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "admin-get-region": [
+    "--merchant-id int",
+    "--project-id int",
+    "--region-id int"
+   ],
+   "admin-grant-entitlement": [
+    "--merchant-id int",
+    "--project-id int",
+    "--quantity int",
+    "--sku string",
+    "--user string"
+   ],
+   "admin-hide-bundle": [
+    "--bundle-sku string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "admin-import-catalog": [
+    "--data string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "admin-list-attributes": [
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "admin-list-bundles-by-group": [
+    "--all",
+    "--group-id string",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "admin-list-bundles-by-group-id": [
+    "--all",
+    "--group-int-id int",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "admin-list-currency": [
+    "--all",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "admin-list-currency-packages": [
+    "--all",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "admin-list-game-codes": [
+    "--all",
+    "--game-sku string",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "admin-list-games": [
+    "--all",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "admin-list-items-by-group": [
+    "--all",
+    "--group-id string",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "admin-list-items-by-group-id": [
+    "--all",
+    "--group-int-id int",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "admin-list-projects": [
+    "--merchant-id int"
+   ],
+   "admin-list-regions": [
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "admin-revoke-entitlement": [
+    "--force",
+    "--merchant-id int",
+    "--project-id int",
+    "--sku string",
+    "--user string"
+   ],
+   "admin-toggle-preorder": [
+    "--enabled",
+    "--item-sku string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "admin-unhide-bundle": [
+    "--bundle-sku string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "admin-update-attribute": [
+    "--attribute-id int",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--type string"
+   ],
+   "admin-update-attribute-value": [
+    "--attribute-id int",
+    "--merchant-id int",
+    "--project-id int",
+    "--value string",
+    "--value-id int"
+   ],
+   "admin-update-bundles": [
+    "--bundle-sku string",
+    "--content string",
+    "--description string",
+    "--groups string",
+    "--image-url string",
+    "--is-enabled",
+    "--merchant-id int",
+    "--name string",
+    "--prices string",
+    "--project-id int",
+    "--sku string",
+    "--vc-prices string"
+   ],
+   "admin-update-currency": [
+    "--currency-sku string",
+    "--description string",
+    "--image-url string",
+    "--is-enabled",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--sku string"
+   ],
+   "admin-update-currency-package": [
+    "--content string",
+    "--description string",
+    "--groups string",
+    "--image-url string",
+    "--is-enabled",
+    "--is-show-in-store",
+    "--merchant-id int",
+    "--name string",
+    "--package-sku string",
+    "--prices string",
+    "--project-id int",
+    "--sku string"
+   ],
+   "admin-update-game": [
+    "--description string",
+    "--drm string",
+    "--game-sku string",
+    "--is-enabled",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--sku string",
+    "--unit-items string"
+   ],
+   "admin-update-item-limit": [
+    "--item-sku string",
+    "--limit int",
+    "--merchant-id int",
+    "--period string",
+    "--project-id int",
+    "--recurrent"
+   ],
+   "admin-update-preorder-limit": [
+    "--item-sku string",
+    "--limit int",
+    "--merchant-id int",
+    "--project-id int",
+    "--release-date string"
+   ],
+   "admin-update-region": [
+    "--countries string",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--region-id int"
+   ],
+   "admin-upload-game-codes": [
+    "--codes string",
+    "--drm string",
+    "--game-sku string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "create-items": [
+    "--description string",
+    "--groups string",
+    "--image-url string",
+    "--is-enabled",
+    "--is-free",
+    "--is-show-in-store",
+    "--merchant-id int",
+    "--name string",
+    "--prices string",
+    "--project-id int",
+    "--sku string",
+    "--vc-prices string"
+   ],
+   "delete-items": [
+    "--force",
+    "--item-sku string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "get-bundles": [
+    "--bundle-sku string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "get-catalog-bundle": [
+    "--country string",
+    "--locale string",
+    "--project-id int",
+    "--sku string"
+   ],
+   "get-catalog-currency": [
+    "--country string",
+    "--locale string",
+    "--project-id int",
+    "--sku string"
+   ],
+   "get-catalog-currency-package": [
+    "--country string",
+    "--locale string",
+    "--project-id int",
+    "--sku string"
+   ],
+   "get-catalog-game": [
+    "--country string",
+    "--item-sku string",
+    "--locale string",
+    "--project-id int"
+   ],
+   "get-catalog-game-key": [
+    "--country string",
+    "--item-sku string",
+    "--locale string",
+    "--project-id int"
+   ],
+   "get-catalog-item": [
+    "--country string",
+    "--item-sku string",
+    "--locale string",
+    "--project-id int"
+   ],
+   "get-currency": [
+    "--currency-sku string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "get-item-by-id": [
+    "--country string",
+    "--item-id string",
+    "--locale string",
+    "--project-id int"
+   ],
+   "get-item-by-sku": [
+    "--country string",
+    "--locale string",
+    "--project-id int",
+    "--sku string"
+   ],
+   "get-items": [
+    "--item-sku string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "list-all-catalog-items": [
+    "--country string",
+    "--locale string",
+    "--project-id int"
+   ],
+   "list-all-items": [
+    "--all",
+    "--country string",
+    "--limit int",
+    "--locale string",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "list-bundles": [
+    "--all",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "list-catalog-bundles": [
+    "--all",
+    "--country string",
+    "--limit int",
+    "--locale string",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "list-catalog-bundles-by-group": [
+    "--all",
+    "--country string",
+    "--external-id string",
+    "--limit int",
+    "--locale string",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "list-catalog-currency": [
+    "--all",
+    "--country string",
+    "--limit int",
+    "--locale string",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "list-catalog-currency-packages": [
+    "--all",
+    "--country string",
+    "--limit int",
+    "--locale string",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "list-catalog-game-keys-by-group": [
+    "--all",
+    "--country string",
+    "--external-id string",
+    "--limit int",
+    "--locale string",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "list-catalog-games": [
+    "--all",
+    "--country string",
+    "--limit int",
+    "--locale string",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "list-catalog-games-by-group": [
+    "--all",
+    "--country string",
+    "--external-id string",
+    "--limit int",
+    "--locale string",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "list-catalog-items": [
+    "--additional-fields string",
+    "--all",
+    "--country string",
+    "--limit int",
+    "--locale string",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "list-catalog-items-by-group": [
+    "--all",
+    "--country string",
+    "--external-id string",
+    "--limit int",
+    "--locale string",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "list-drm-platforms": [
+    "--project-id int"
+   ],
+   "list-entitlements": [
+    "--all",
+    "--limit int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "list-item-groups": [
+    "--locale string",
+    "--project-id int"
+   ],
+   "list-items": [
+    "--all",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "list-items-by-group": [
+    "--all",
+    "--country string",
+    "--external-id string",
+    "--limit int",
+    "--locale string",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "redeem-entitlement": [
+    "--project-id int",
+    "--sku string"
+   ],
+   "update-items": [
+    "--description string",
+    "--groups string",
+    "--image-url string",
+    "--is-enabled",
+    "--is-free",
+    "--is-show-in-store",
+    "--item-sku string",
+    "--merchant-id int",
+    "--name string",
+    "--prices string",
+    "--project-id int",
+    "--sku string",
+    "--vc-prices string"
+   ]
+  },
+  "cloudgaming": {
+   "admin-create-currency": [
+    "--force",
+    "--merchant-id int",
+    "--name string",
+    "--rate-to-usd string",
+    "--sku string"
+   ],
+   "admin-delete-currency": [
+    "--force",
+    "--id int"
+   ],
+   "admin-delete-merchant": [
+    "--force",
+    "--merchant-id int"
+   ],
+   "admin-get-build": [
+    "--game-build-id int"
+   ],
+   "admin-get-stream": [
+    "--game-stream-id int"
+   ],
+   "admin-list-currency": [],
+   "admin-list-session": [
+    "--all",
+    "--limit int",
+    "--offset int",
+    "--page-size int"
+   ],
+   "admin-list-stream": [
+    "--game-id int"
+   ],
+   "admin-set-build": [
+    "--executable-path string",
+    "--force",
+    "--game-build-id int",
+    "--launch-arguments string",
+    "--log-locations string",
+    "--save-configuration string",
+    "--status string",
+    "--version string"
+   ],
+   "admin-set-session": [
+    "--charged-at int",
+    "--debt string",
+    "--force",
+    "--game-session-id int",
+    "--status string",
+    "--terminated-at int",
+    "--termination-event string"
+   ],
+   "admin-set-stream": [
+    "--fixed-fee string",
+    "--force",
+    "--game-stream-id int",
+    "--percent-fee string",
+    "--reserved-capacity int",
+    "--status string",
+    "--vendor-payload string",
+    "--vendor-profile-id int"
+   ],
+   "admin-topup-player": [
+    "--amount int",
+    "--force",
+    "--player-external-id string",
+    "--sku string"
+   ],
+   "convert-orbs": [
+    "--force"
+   ],
+   "create-build": [
+    "--build-file-id int",
+    "--executable-path string",
+    "--force",
+    "--game-id int",
+    "--game-requirements string",
+    "--launch-arguments string",
+    "--linked-game-id int",
+    "--log-locations string",
+    "--merchant-id int",
+    "--project-id int",
+    "--save-configuration string"
+   ],
+   "create-draft-stream": [
+    "--build-id int",
+    "--force",
+    "--game-id int",
+    "--merchant-id int",
+    "--region-selections string"
+   ],
+   "create-file-build": [
+    "--force",
+    "--merchant-id int",
+    "--mime-type string",
+    "--name string",
+    "--project-id int",
+    "--size int"
+   ],
+   "create-folder-build": [
+    "--force",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--size int"
+   ],
+   "create-game": [
+    "--build-file-id int",
+    "--content string",
+    "--currency-id int",
+    "--executable-path string",
+    "--force",
+    "--game-requirements string",
+    "--linked-game-id int",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "create-merchant": [
+    "--force",
+    "--merchant-id int"
+   ],
+   "create-public-stream": [
+    "--bypass-sticky-session",
+    "--force",
+    "--game-path string",
+    "--html5-gpu-value int",
+    "--stream-id int"
+   ],
+   "create-session": [
+    "--force",
+    "--game-path string",
+    "--game-stream-id int",
+    "--game-url string"
+   ],
+   "create-stream": [
+    "--force",
+    "--game-id int",
+    "--game-streams string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "create-wallet": [
+    "--force",
+    "--package-item-sku string",
+    "--ps-ui-close-button",
+    "--ps-ui-locale string",
+    "--ps-ui-theme string",
+    "--quantity int",
+    "--x-geoip-country string",
+    "--x-iframe-host-origin string"
+   ],
+   "create-webhook": [
+    "--force",
+    "--merchant-id int",
+    "--notification-type string"
+   ],
+   "delete-alias-game": [
+    "--force",
+    "--game-id int",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "delete-by-region-tier-stream": [
+    "--force",
+    "--game-id int",
+    "--merchant-id int",
+    "--regions string"
+   ],
+   "delete-game": [
+    "--force",
+    "--game-id int",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "delete-stream": [
+    "--force",
+    "--game-id int",
+    "--merchant-id int",
+    "--project-id int",
+    "--stream-id int"
+   ],
+   "disable-vendor_profile": [
+    "--force",
+    "--merchant-id int",
+    "--vendor-profile-id int"
+   ],
+   "distribute-stream": [
+    "--action string",
+    "--force",
+    "--message string",
+    "--output-payload string",
+    "--run-id string"
+   ],
+   "event-session": [
+    "--errormessage string",
+    "--force",
+    "--id string",
+    "--lastheartbeat string",
+    "--referenceid string",
+    "--runtimepayload string",
+    "--starttime string",
+    "--status string",
+    "--terminatetime string",
+    "--terminationmessage string",
+    "--vendor string"
+   ],
+   "exe-list-build": [
+    "--game-build-id int",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "get-build": [
+    "--game-id int",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "get-catalog": [
+    "--all",
+    "--catalog-id int",
+    "--cursor string",
+    "--limit int",
+    "--merchant-id int",
+    "--page-size int",
+    "--search string",
+    "--sort-by string",
+    "--sort-order string"
+   ],
+   "get-compliance": [
+    "--merchant-id int"
+   ],
+   "get-currency": [
+    "--game-path string",
+    "--merchant-id int"
+   ],
+   "get-details-pricing": [
+    "--game-id int",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "get-game": [
+    "--game-id int",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "get-player": [
+    "--gameid int",
+    "--referrallink string"
+   ],
+   "get-pricing": [
+    "--game-id int",
+    "--merchant-id int",
+    "--on-demand",
+    "--project-id int"
+   ],
+   "get-project": [
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "get-public-game": [
+    "--game-path string",
+    "--merchant-id int"
+   ],
+   "get-public-limit-game": [
+    "--game-path string"
+   ],
+   "get-session": [
+    "--game-path string",
+    "--session-workflow-id string"
+   ],
+   "get-wallet": [
+    "--currency-sku string"
+   ],
+   "get-whitelist_player": [
+    "--game-id int",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "list-build": [
+    "--build-file-id int",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "list-by-type-catalog": [
+    "--all",
+    "--cursor string",
+    "--limit int",
+    "--merchant-id int",
+    "--page-size int",
+    "--search string",
+    "--sort-by string",
+    "--sort-order string",
+    "--type string"
+   ],
+   "list-capacity": [],
+   "list-catalog": [
+    "--all",
+    "--cursor string",
+    "--limit int",
+    "--merchant-id int",
+    "--page-size int",
+    "--search string",
+    "--sort-by string",
+    "--sort-order string"
+   ],
+   "list-catalog-game": [
+    "--all",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--order string",
+    "--page-size int"
+   ],
+   "list-currency": [
+    "--merchant-id int"
+   ],
+   "list-game": [
+    "--all",
+    "--game-title string",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--order string",
+    "--page-size int",
+    "--project-id int",
+    "--status string"
+   ],
+   "list-game-region": [
+    "--game-id int",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "list-game-streamed-region": [
+    "--game-id int",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "list-game_genre": [
+    "--merchant-id int"
+   ],
+   "list-merchant-catalog-game": [
+    "--merchant-id int"
+   ],
+   "list-my-catalog-game": [
+    "--all",
+    "--limit int",
+    "--merchant-id int",
+    "--page int",
+    "--page-size int",
+    "--search string",
+    "--sort string"
+   ],
+   "list-public-game": [
+    "--cursor int",
+    "--has-trial string",
+    "--merchant-id string",
+    "--name string"
+   ],
+   "list-referral_transactions": [
+    "--all",
+    "--limit int",
+    "--offset int",
+    "--page-size int"
+   ],
+   "list-region": [
+    "--game-id int",
+    "--merchant-id int"
+   ],
+   "list-stream": [
+    "--game-id int",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "list-streamed-region": [
+    "--game-id int",
+    "--merchant-id int"
+   ],
+   "list-vendor_profile": [
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "list-wallet": [
+    "--currency-sku string"
+   ],
+   "list-xpn-game": [
+    "--merchant-id int"
+   ],
+   "ping-session": [
+    "--force",
+    "--game-path string",
+    "--session-workflow-id string"
+   ],
+   "publish-build": [
+    "--force",
+    "--game-build-id int",
+    "--game-id int",
+    "--game-stream-ids string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "set-build": [
+    "--build-id int",
+    "--executable-path string",
+    "--force",
+    "--game-id int",
+    "--game-requirements string",
+    "--launch-arguments string",
+    "--linked-game-id int",
+    "--log-locations string",
+    "--merchant-id int",
+    "--project-id int",
+    "--save-configuration string"
+   ],
+   "set-game": [
+    "--author string",
+    "--buy-project-id int",
+    "--buy-sku string",
+    "--content string",
+    "--controls string",
+    "--cover string",
+    "--covervideo string",
+    "--device-orientation string",
+    "--external-links string",
+    "--favicon string",
+    "--force",
+    "--game-id int",
+    "--genre-id int",
+    "--is-catalog-enabled",
+    "--is-external-game-store-enabled",
+    "--is-external-links-enabled",
+    "--is-metabrowser-enabled",
+    "--is-player-whitelist-enabled",
+    "--is-referral-enabled",
+    "--is-trial-access-enabled",
+    "--is-voice-input-enabled",
+    "--is-welcome-bonus-enabled",
+    "--logo string",
+    "--logolink string",
+    "--media string",
+    "--merchant-id int",
+    "--path string",
+    "--player-whitelist-limit int",
+    "--project-id int",
+    "--publishedat string",
+    "--store-config string",
+    "--trial-config string",
+    "--type string"
+   ],
+   "set-pricing": [
+    "--force",
+    "--game-id int",
+    "--merchant-id int",
+    "--partner-game-pricing string",
+    "--project-id int"
+   ],
+   "set-stream": [
+    "--force",
+    "--game-id int",
+    "--game-streams string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "set-ugc-game": [
+    "--force",
+    "--game-id int",
+    "--merchant-id int",
+    "--project-id int",
+    "--ugc-game-id string"
+   ],
+   "set-whitelist_player": [
+    "--emails string",
+    "--force",
+    "--game-id int",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "start-session": [
+    "--force",
+    "--game-path string",
+    "--session-workflow-id string",
+    "--vendor-payload string"
+   ],
+   "status-product": [
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "stop-session": [
+    "--force",
+    "--game-path string",
+    "--session-workflow-id string"
+   ],
+   "upload-done-file-build": [
+    "--build-file-id int",
+    "--force",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "upload-done-folder-build": [
+    "--build-folder-id int",
+    "--force",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "upload-fail-file-build": [
+    "--build-file-id int",
+    "--force",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "upload-fail-folder-build": [
+    "--build-folder-id int",
+    "--force",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "upload-media": [
+    "--file string",
+    "--force",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "validate-game": [
+    "--force",
+    "--game-id int",
+    "--merchant-id int",
+    "--path string",
+    "--project-id int"
+   ],
+   "verify-game": [
+    "--force",
+    "--game-path string",
+    "--merchant-id int",
+    "--token string"
+   ]
+  },
+  "completion": {},
+  "config": {
+   "get": [],
+   "init": [],
+   "list": [],
+   "migrate": [],
+   "set": []
+  },
+  "gamekeys": {
+   "create-games": [
+    "--name string",
+    "--project-id int",
+    "--sku string",
+    "--unit-items string"
+   ],
+   "delete-drm": [
+    "--drm-id item_id",
+    "--force",
+    "--item-id xsolla gamekeys list-games",
+    "--project-id int"
+   ],
+   "delete-games": [
+    "--force",
+    "--merchant-id int",
+    "--project-id int",
+    "--sku string"
+   ],
+   "get-games": [
+    "--project-id int",
+    "--sku string"
+   ],
+   "get-upload-status-by-sku-codes": [
+    "--merchant-id int",
+    "--project-id int",
+    "--sku string"
+   ],
+   "get-upload-status-codes": [
+    "--project-id int",
+    "--session-id upload-codes"
+   ],
+   "list-drm": [
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "list-drm-codes": [
+    "--drm-id item_id",
+    "--item-id xsolla gamekeys list-games",
+    "--project-id int"
+   ],
+   "list-games": [
+    "--project-id int"
+   ],
+   "list-owned-games": [
+    "--project-id int"
+   ],
+   "redeem-games": [
+    "--force",
+    "--pin-code string",
+    "--project-id int"
+   ],
+   "unload-codes": [
+    "--amount int",
+    "--drm-id item_id",
+    "--force",
+    "--item-id xsolla gamekeys list-games",
+    "--project-id int",
+    "--reason string"
+   ],
+   "update-games": [
+    "--description string",
+    "--is-enabled",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--sku string",
+    "--unit-items string"
+   ],
+   "upload-codes": [
+    "--codes string",
+    "--drm-id item_id",
+    "--force",
+    "--item-id xsolla gamekeys list-games",
+    "--project-id int"
+   ]
+  },
+  "help": {},
+  "inventory": {
+   "admin-get-balance": [
+    "--merchant-id int",
+    "--project-id int",
+    "--user-id string"
+   ],
+   "deposit-currency": [
+    "--amount float",
+    "--comment string",
+    "--force",
+    "--merchant-id int",
+    "--project-id int",
+    "--sku string",
+    "--user-id string"
+   ],
+   "get-balance": [
+    "--project-id int"
+   ],
+   "grant-entitlements": [
+    "--force",
+    "--merchant-id int",
+    "--project-id int",
+    "--quantity int",
+    "--sku string",
+    "--user-id string"
+   ],
+   "list-items": [
+    "--project-id int"
+   ],
+   "revoke-entitlements": [
+    "--force",
+    "--merchant-id int",
+    "--project-id int",
+    "--sku string",
+    "--user-id string"
+   ],
+   "withdraw-currency": [
+    "--amount float",
+    "--comment string",
+    "--force",
+    "--merchant-id int",
+    "--project-id int",
+    "--sku string",
+    "--user-id string"
+   ]
+  },
+  "liveops": {
+   "activate-promotions": [
+    "--merchant-id int",
+    "--project-id int",
+    "--promotion-id int"
+   ],
+   "balance-reward-chain-user": [
+    "--project-id int",
+    "--reward-chain-id int"
+   ],
+   "claim-reward-chain-user": [
+    "--project-id int",
+    "--reward-chain-id int",
+    "--step-id int"
+   ],
+   "contributors-top-clan": [
+    "--project-id int",
+    "--reward-chain-id int"
+   ],
+   "create-attribute-rule": [
+    "--attribute-conditions string",
+    "--is-enabled",
+    "--is-satisfied-for-unauth",
+    "--items string",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int"
+   ],
+   "create-bonus": [
+    "--bonus string",
+    "--is-enabled",
+    "--items string",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--promotion-periods string"
+   ],
+   "create-coupons": [
+    "--bonus string",
+    "--external-id string",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--promotion-periods string",
+    "--redeem-code-limit int",
+    "--redeem-total-limit int",
+    "--redeem-user-limit int"
+   ],
+   "create-daily-chain": [
+    "--date-start string",
+    "--is-enabled",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--steps string",
+    "--type string"
+   ],
+   "create-discount": [
+    "--discount string",
+    "--is-enabled",
+    "--items string",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--promotion-periods string"
+   ],
+   "create-offer-chain": [
+    "--date-start string",
+    "--is-enabled",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--steps string"
+   ],
+   "create-promo-codes": [
+    "--bonus string",
+    "--external-id string",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--promotion-periods string",
+    "--redeem-code-limit int",
+    "--redeem-total-limit int",
+    "--redeem-user-limit int"
+   ],
+   "create-reward-chain": [
+    "--description string",
+    "--image-url string",
+    "--is-always-visible",
+    "--is-enabled",
+    "--is-reset-after-end",
+    "--long-description string",
+    "--merchant-id int",
+    "--name string",
+    "--order int",
+    "--periods string",
+    "--project-id int",
+    "--recurrent-schedule string",
+    "--steps string",
+    "--value-point string"
+   ],
+   "create-value-point": [
+    "--description string",
+    "--image-url string",
+    "--is-clan",
+    "--is-enabled",
+    "--long-description string",
+    "--media-list string",
+    "--merchant-id int",
+    "--name string",
+    "--order int",
+    "--project-id int",
+    "--sku string"
+   ],
+   "deactivate-promotions": [
+    "--force",
+    "--merchant-id int",
+    "--project-id int",
+    "--promotion-id int"
+   ],
+   "delete-attribute-rule": [
+    "--force",
+    "--merchant-id int",
+    "--project-id int",
+    "--rule-id int"
+   ],
+   "delete-bonus": [
+    "--force",
+    "--merchant-id int",
+    "--project-id int",
+    "--promotion-id int"
+   ],
+   "delete-coupons": [
+    "--external-id string",
+    "--force",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "delete-daily-chain": [
+    "--daily-chain-id string",
+    "--force",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "delete-discount": [
+    "--force",
+    "--merchant-id int",
+    "--project-id int",
+    "--promotion-id int"
+   ],
+   "delete-offer-chain": [
+    "--force",
+    "--merchant-id int",
+    "--offer-chain-id string",
+    "--project-id int"
+   ],
+   "delete-promo-codes": [
+    "--external-id string",
+    "--force",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "delete-reward-chain": [
+    "--force",
+    "--merchant-id int",
+    "--project-id int",
+    "--reward-chain-id int"
+   ],
+   "delete-value-point": [
+    "--force",
+    "--item-sku string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "generate-promo-codes": [
+    "--count int",
+    "--external-id string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "get-attribute-rule": [
+    "--merchant-id int",
+    "--project-id int",
+    "--rule-id int"
+   ],
+   "get-bonus": [
+    "--merchant-id int",
+    "--project-id int",
+    "--promotion-id int"
+   ],
+   "get-coupons": [
+    "--external-id string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "get-daily-chain": [
+    "--daily-chain-id string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "get-discount": [
+    "--merchant-id int",
+    "--project-id int",
+    "--promotion-id int"
+   ],
+   "get-offer-chain": [
+    "--merchant-id int",
+    "--offer-chain-id string",
+    "--project-id int"
+   ],
+   "get-promo-codes": [
+    "--external-id string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "get-reward-chain": [
+    "--merchant-id int",
+    "--project-id int",
+    "--reward-chain-id int"
+   ],
+   "get-value-point": [
+    "--item-sku string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "get-value-point-rewards": [
+    "--merchant-id int",
+    "--project-id int",
+    "--value-point-sku string"
+   ],
+   "list-all-attribute-rule": [
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "list-attribute-rule": [
+    "--all",
+    "--is-enabled int",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "list-bonus": [
+    "--all",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "list-coupons": [
+    "--all",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "list-daily-chain": [
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "list-discount": [
+    "--all",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "list-offer-chain": [
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "list-promo-codes": [
+    "--all",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "list-promotions": [
+    "--all",
+    "--enabled int",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "list-reward-chain": [
+    "--all",
+    "--enabled int",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "list-reward-chain-user": [
+    "--all",
+    "--limit int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "list-value-point": [
+    "--all",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "patch-value-point-rewards": [
+    "--data string",
+    "--merchant-id int",
+    "--project-id int",
+    "--value-point-sku string"
+   ],
+   "replace-attribute-rule": [
+    "--data string",
+    "--merchant-id int",
+    "--project-id int",
+    "--rule-id int"
+   ],
+   "reset-reward-chain": [
+    "--force",
+    "--merchant-id int",
+    "--project-id int",
+    "--reward-chain-id int"
+   ],
+   "toggle-daily-chain": [
+    "--daily-chain-id string",
+    "--is-enabled",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "toggle-offer-chain": [
+    "--is-enabled",
+    "--merchant-id int",
+    "--offer-chain-id string",
+    "--project-id int"
+   ],
+   "toggle-reward-chain": [
+    "--merchant-id int",
+    "--project-id int",
+    "--reward-chain-id int"
+   ],
+   "update-attribute-rule": [
+    "--data string",
+    "--merchant-id int",
+    "--project-id int",
+    "--rule-id int"
+   ],
+   "update-bonus": [
+    "--bonus string",
+    "--is-enabled",
+    "--items string",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--promotion-id int",
+    "--promotion-periods string"
+   ],
+   "update-clan": [
+    "--data string",
+    "--project-id int"
+   ],
+   "update-daily-chain": [
+    "--daily-chain-id string",
+    "--is-enabled",
+    "--is-repeatable",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--steps string"
+   ],
+   "update-discount": [
+    "--is-enabled",
+    "--items string",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--promotion-id int",
+    "--promotion-periods string"
+   ],
+   "update-offer-chain": [
+    "--is-enabled",
+    "--merchant-id int",
+    "--name string",
+    "--offer-chain-id string",
+    "--project-id int",
+    "--steps string"
+   ],
+   "update-reward-chain": [
+    "--description string",
+    "--image-url string",
+    "--is-always-visible",
+    "--is-enabled",
+    "--is-reset-after-end",
+    "--long-description string",
+    "--merchant-id int",
+    "--name string",
+    "--order int",
+    "--periods string",
+    "--project-id int",
+    "--recurrent-schedule string",
+    "--reward-chain-id int",
+    "--steps string",
+    "--value-point string"
+   ],
+   "update-value-point": [
+    "--description string",
+    "--image-url string",
+    "--is-clan",
+    "--is-enabled",
+    "--item-sku string",
+    "--long-description string",
+    "--media-list string",
+    "--merchant-id int",
+    "--name string",
+    "--order int",
+    "--project-id int"
+   ],
+   "update-value-point-rewards": [
+    "--data string",
+    "--merchant-id int",
+    "--project-id int",
+    "--value-point-sku string"
+   ]
+  },
+  "login": {
+   "add-webhook": [
+    "--event-type string",
+    "--login-project-id string",
+    "--url string"
+   ],
+   "confirm-email-jwt": [
+    "--code string",
+    "--email string",
+    "--operation-id string",
+    "--project-id string"
+   ],
+   "confirm-email-oauth": [
+    "--client-id int",
+    "--code string",
+    "--email string",
+    "--operation-id string",
+    "--redirect-uri string"
+   ],
+   "confirm-password": [
+    "--new-password string",
+    "--reset-code string",
+    "--user-id string"
+   ],
+   "confirm-phone-jwt": [
+    "--code string",
+    "--operation-id string",
+    "--phone-number string",
+    "--project-id string"
+   ],
+   "confirm-phone-oauth": [
+    "--client-id int",
+    "--code string",
+    "--operation-id string",
+    "--phone-number string",
+    "--redirect-uri string"
+   ],
+   "create-project": [
+    "--game-pages string",
+    "--is-ng-verification",
+    "--name string",
+    "--publisher-id int",
+    "--publisher-project-id int",
+    "--type string"
+   ],
+   "delete-webhook": [
+    "--event-type string",
+    "--force",
+    "--login-project-id string",
+    "--webhook-id int"
+   ],
+   "exchange-oauth-token": [
+    "--client-id int",
+    "--code string",
+    "--grant-type string",
+    "--redirect-uri string",
+    "--refresh-token string"
+   ],
+   "get-user-public-profile": [
+    "--user-id string"
+   ],
+   "get-users": [],
+   "jwt-token": [
+    "--login-url string",
+    "--password string",
+    "--password-stdin",
+    "--projectid string",
+    "--remember-me",
+    "--username string"
+   ],
+   "list-attributes": [
+    "--project-id string"
+   ],
+   "list-devices": [],
+   "list-friends": [
+    "--all",
+    "--limit int",
+    "--offset int",
+    "--page-size int",
+    "--sort-by string",
+    "--sort-order string",
+    "--type string"
+   ],
+   "list-project": [
+    "--publisher-id int"
+   ],
+   "list-readonly-attributes": [
+    "--project-id string"
+   ],
+   "list-social-friends": [
+    "--all",
+    "--limit int",
+    "--offset int",
+    "--page-size int",
+    "--platform string"
+   ],
+   "list-webhook": [
+    "--event-type string",
+    "--login-project-id string"
+   ],
+   "login-jwt": [
+    "--login-url string",
+    "--password string",
+    "--project-id string",
+    "--remember-me",
+    "--username string"
+   ],
+   "oauth-setup": [
+    "--client-id string",
+    "--no-browser"
+   ],
+   "register-jwt": [
+    "--email string",
+    "--login-url string",
+    "--password string",
+    "--project-id string",
+    "--username string"
+   ],
+   "reset-password": [
+    "--force",
+    "--login-url string",
+    "--project-id string",
+    "--username string"
+   ],
+   "search-users": [
+    "--all",
+    "--limit int",
+    "--nickname string",
+    "--offset int",
+    "--page-size int"
+   ],
+   "setup": [
+    "--login-project-id string",
+    "--name string",
+    "--no-browser",
+    "--oauth-client-id string",
+    "--publisher-id int",
+    "--skip-oauth",
+    "--skip-webhooks",
+    "--webhook-url string"
+   ],
+   "start-email-jwt": [
+    "--email string",
+    "--project-id string",
+    "--send-link"
+   ],
+   "start-email-oauth": [
+    "--client-id int",
+    "--email string",
+    "--redirect-uri string",
+    "--response-type string",
+    "--send-link",
+    "--state string"
+   ],
+   "start-phone-jwt": [
+    "--phone-number string",
+    "--project-id string",
+    "--send-link"
+   ],
+   "start-phone-oauth": [
+    "--client-id int",
+    "--phone-number string",
+    "--redirect-uri string",
+    "--response-type string",
+    "--send-link",
+    "--state string"
+   ],
+   "sync-social-friends": [
+    "--platform string"
+   ],
+   "unlink-devices": [
+    "--device-id int",
+    "--force"
+   ],
+   "update-attributes": [
+    "--attributes string",
+    "--project-id string",
+    "--publisher-project-id int",
+    "--removing-keys string"
+   ],
+   "update-users": [
+    "--birthday string",
+    "--first-name string",
+    "--gender string",
+    "--last-name string",
+    "--nickname string"
+   ]
+  },
+  "merchant": {
+   "add-items-wallet": [
+    "--items string",
+    "--merchant-id int",
+    "--project-id int",
+    "--user-id string"
+   ],
+   "create-campaign-coupons": [
+    "--campaign-code string",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int"
+   ],
+   "create-coupons": [
+    "--campaign-id int",
+    "--coupon-code string",
+    "--merchant-id int"
+   ],
+   "create-game-delivery": [
+    "--drm string",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--sku string"
+   ],
+   "create-groups": [
+    "--description string",
+    "--enabled",
+    "--external-id string",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int"
+   ],
+   "create-projects": [
+    "--descriptor string",
+    "--keywords string",
+    "--locales-config string",
+    "--merchant-id int",
+    "--name string",
+    "--return-url string",
+    "--send-json-to-paystation",
+    "--url string"
+   ],
+   "create-promotions": [
+    "--label string",
+    "--merchant-id int",
+    "--project-id int",
+    "--technical-name string"
+   ],
+   "create-user-attributes": [
+    "--key string",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--type string"
+   ],
+   "create-user-wallet": [
+    "--email string",
+    "--merchant-id int",
+    "--project-id int",
+    "--user-custom string",
+    "--user-id string",
+    "--user-name string"
+   ],
+   "create-virtual-items": [
+    "--description string",
+    "--is-free",
+    "--merchant-id int",
+    "--name string",
+    "--prices string",
+    "--project-id int",
+    "--sku string"
+   ],
+   "delete-groups": [
+    "--force",
+    "--group-id int",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "delete-promotions": [
+    "--force",
+    "--merchant-id int",
+    "--promotion-id int"
+   ],
+   "delete-user-attributes": [
+    "--attribute-id int",
+    "--force",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "delete-virtual-items": [
+    "--force",
+    "--item-id int",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "get-coupons": [
+    "--code string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "get-game-delivery": [
+    "--game-delivery-id int",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "get-groups": [
+    "--group-id int",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "get-periods-promotions": [
+    "--merchant-id int",
+    "--promotion-id int"
+   ],
+   "get-projects": [
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "get-promotions": [
+    "--merchant-id int",
+    "--promotion-id int"
+   ],
+   "get-rewards-promotions": [
+    "--merchant-id int",
+    "--promotion-id int"
+   ],
+   "get-subject-promotions": [
+    "--merchant-id int",
+    "--promotion-id int"
+   ],
+   "get-user-attributes": [
+    "--attribute-id int",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "get-user-wallet": [
+    "--merchant-id int",
+    "--project-id int",
+    "--user-id string"
+   ],
+   "get-virtual-currency": [
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "get-virtual-items": [
+    "--item-id int",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "list-campaigns-coupons": [
+    "--all",
+    "--campaign-code string",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int",
+    "--status string"
+   ],
+   "list-comments-support": [
+    "--merchant-id int",
+    "--ticket-id int"
+   ],
+   "list-drm-game-delivery": [
+    "--merchant-id int"
+   ],
+   "list-events": [
+    "--all",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int"
+   ],
+   "list-game-delivery": [
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "list-groups": [
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "list-projects": [
+    "--merchant-id int"
+   ],
+   "list-promotions": [
+    "--merchant-id int",
+    "--subject-type subjectTypes[]"
+   ],
+   "list-tickets-support": [
+    "--all",
+    "--datetime-from string",
+    "--datetime-to string",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--status string",
+    "--type string"
+   ],
+   "list-transactions-wallet": [
+    "--datetime-from string",
+    "--datetime-to string",
+    "--merchant-id int",
+    "--project-id int",
+    "--transaction-type string",
+    "--user-id string"
+   ],
+   "list-user-attributes": [
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "list-user-items-wallet": [
+    "--all",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int",
+    "--user-id string"
+   ],
+   "list-users-wallet": [
+    "--all",
+    "--email string",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int",
+    "--user-requisites string"
+   ],
+   "list-virtual-items": [
+    "--all",
+    "--has-price string",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "recharge-wallet": [
+    "--amount float",
+    "--comment string",
+    "--merchant-id int",
+    "--project-id int",
+    "--user-id string"
+   ],
+   "redeem-coupons": [
+    "--code string",
+    "--merchant-id int",
+    "--project-id int",
+    "--user-id string"
+   ],
+   "remove-items-wallet": [
+    "--force",
+    "--items string",
+    "--merchant-id int",
+    "--project-id int",
+    "--user-id string"
+   ],
+   "review-promotions": [
+    "--merchant-id int",
+    "--promotion-id int"
+   ],
+   "set-periods-promotions": [
+    "--merchant-id int",
+    "--periods string",
+    "--promotion-id int"
+   ],
+   "set-rewards-promotions": [
+    "--merchant-id int",
+    "--promotion-id int",
+    "--rewards string"
+   ],
+   "set-subject-promotions": [
+    "--merchant-id int",
+    "--promotion-id int",
+    "--subject string"
+   ],
+   "toggle-promotions": [
+    "--merchant-id int",
+    "--promotion-id int"
+   ],
+   "update-game-delivery": [
+    "--drm string",
+    "--game-delivery-id int",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int"
+   ],
+   "update-groups": [
+    "--description string",
+    "--enabled",
+    "--external-id string",
+    "--group-id int",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int"
+   ],
+   "update-projects": [
+    "--descriptor string",
+    "--keywords string",
+    "--locales-config string",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--return-url string",
+    "--url string"
+   ],
+   "update-promotions": [
+    "--label string",
+    "--merchant-id int",
+    "--promotion-id int",
+    "--technical-name string"
+   ],
+   "update-user-attributes": [
+    "--attribute-id int",
+    "--key string",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--type string"
+   ],
+   "update-user-wallet": [
+    "--email string",
+    "--enabled",
+    "--merchant-id int",
+    "--project-id int",
+    "--user-custom string",
+    "--user-id string",
+    "--user-name string"
+   ],
+   "update-virtual-currency": [
+    "--base-currency string",
+    "--image string",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int"
+   ],
+   "update-virtual-items": [
+    "--description string",
+    "--item-id int",
+    "--merchant-id int",
+    "--name string",
+    "--prices string",
+    "--project-id int"
+   ]
+  },
+  "offerwall": {
+   "get-sitebuilder-app": [
+    "--merchant-id int",
+    "--placement-name string",
+    "--project-id int"
+   ],
+   "update-sitebuilder-app": [
+    "--data string",
+    "--placement-id string"
+   ]
+  },
+  "payments": {
+   "charge-accounts": [
+    "--account-id int",
+    "--merchant-id int",
+    "--project-id int",
+    "--purchase string",
+    "--settings string",
+    "--type string",
+    "--user string",
+    "--user-id string"
+   ],
+   "create-partial-refund": [
+    "--description string",
+    "--merchant-id int",
+    "--refund-amount float",
+    "--transaction-id int"
+   ],
+   "create-refund": [
+    "--description string",
+    "--force",
+    "--merchant-id int",
+    "--transaction-id int"
+   ],
+   "create-token": [
+    "--custom-parameters string",
+    "--merchant-id int",
+    "--purchase string",
+    "--settings string",
+    "--user string"
+   ],
+   "delete-accounts": [
+    "--account-id int",
+    "--force",
+    "--merchant-id int",
+    "--project-id int",
+    "--type string",
+    "--user-id string"
+   ],
+   "get-order": [
+    "--merchant-id int",
+    "--order-id int",
+    "--project-id int"
+   ],
+   "get-transactions": [
+    "--merchant-id int",
+    "--transaction-id int"
+   ],
+   "get-transfers-summary": [
+    "--merchant-id int"
+   ],
+   "list-accounts": [
+    "--merchant-id int",
+    "--project-id int",
+    "--user-id string"
+   ],
+   "list-registry-transactions": [
+    "--all",
+    "--currency",
+    "--from string",
+    "--limit int",
+    "--merchant-id int",
+    "--merchant-of-records string",
+    "--offset int",
+    "--page-size int",
+    "--report-id int",
+    "--show-dry-run",
+    "--status string",
+    "--to string",
+    "--transfer-id int"
+   ],
+   "list-reports": [
+    "--all",
+    "--from string",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--to string"
+   ],
+   "list-transfers": [
+    "--all",
+    "--from string",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--to string"
+   ],
+   "search-simple-transactions": [
+    "--external-id string",
+    "--merchant-id int",
+    "--transaction-id int"
+   ],
+   "search-transactions": [
+    "--all",
+    "--from string",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--to string",
+    "--transaction-id int",
+    "--transfer-id int",
+    "--user-custom string",
+    "--user-id string"
+   ],
+   "simulate-chargeback-transactions": [
+    "--force",
+    "--merchant-id int",
+    "--project-id int",
+    "--transaction-id int"
+   ]
+  },
+  "publisher": {
+   "create-api-key": [
+    "--days int",
+    "--project-id int",
+    "--title string"
+   ],
+   "create-project": [
+    "--descriptor string",
+    "--name string",
+    "--return-url string",
+    "--send-json-to-paystation",
+    "--url string"
+   ],
+   "get-profile": [],
+   "get-project": [
+    "--project-id int"
+   ],
+   "list-api-keys": [
+    "--project-id int"
+   ],
+   "list-projects": [],
+   "logout": [
+    "--force"
+   ],
+   "resend-confirmation": [
+    "--email string"
+   ],
+   "reset-password": [
+    "--email string"
+   ],
+   "revoke-api-key": [
+    "--force",
+    "--key-id string",
+    "--project-id int"
+   ],
+   "signup": [
+    "--api-key-days int",
+    "--api-key-title string",
+    "--company string",
+    "--country string",
+    "--email string",
+    "--first-name string",
+    "--last-name string",
+    "--project-name string",
+    "--username string",
+    "--website string"
+   ],
+   "status": []
+  },
+  "shopbuilder": {
+   "add-block": [
+    "--block string",
+    "--index int",
+    "--landing-id string",
+    "--merchant-id int",
+    "--page-id string",
+    "--project-id int"
+   ],
+   "add-connector": [
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string",
+    "--type string",
+    "--value string"
+   ],
+   "add-data-connection": [
+    "--input string",
+    "--merchant-id int",
+    "--page-id string",
+    "--project-id int",
+    "--provider-id string",
+    "--slug string"
+   ],
+   "add-domain": [
+    "--domain string",
+    "--is-www",
+    "--merchant-id int",
+    "--project-id int",
+    "--skip-caacheck",
+    "--slug string",
+    "--ssl-secret-name string"
+   ],
+   "add-language": [
+    "--language string",
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string"
+   ],
+   "add-page": [
+    "--merchant-id int",
+    "--name string",
+    "--page-template-key string",
+    "--params string",
+    "--path string",
+    "--project-id int",
+    "--provider-id string",
+    "--provider-input string",
+    "--slug string",
+    "--type string"
+   ],
+   "apply-version": [
+    "--merchant-id int",
+    "--page-ids string",
+    "--project-id int",
+    "--slug string",
+    "--version-id string"
+   ],
+   "bind-block-field": [
+    "--block-id string",
+    "--connection-id string",
+    "--field string",
+    "--key string",
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string"
+   ],
+   "bind-page-seo": [
+    "--connection-id string",
+    "--field string",
+    "--key string",
+    "--locale string",
+    "--merchant-id int",
+    "--page-id string",
+    "--project-id int",
+    "--slug string"
+   ],
+   "change-domain": [
+    "--domain string",
+    "--is-www",
+    "--merchant-id int",
+    "--new-domain string",
+    "--project-id int",
+    "--skip-caacheck",
+    "--slug string",
+    "--ssl-secret-name string"
+   ],
+   "create-block": [
+    "--block-values string",
+    "--block-version string",
+    "--merchant-id int",
+    "--module string",
+    "--page-id string",
+    "--position int",
+    "--project-id int",
+    "--slug string",
+    "--version int"
+   ],
+   "create-custom-block": [
+    "--component-code string",
+    "--default-data internalBlockValues",
+    "--landing-id string",
+    "--merchant-id int",
+    "--name string",
+    "--page-id string",
+    "--project-id int",
+    "--settings-code string"
+   ],
+   "create-sidebar": [
+    "--block-values string",
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string"
+   ],
+   "create-site": [
+    "--domain string",
+    "--empty-block",
+    "--merchant-id int",
+    "--project-id int",
+    "--target string",
+    "--type string"
+   ],
+   "create-website": [
+    "--colorscheme string",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--slug string",
+    "--theme string",
+    "--type string"
+   ],
+   "delete-ai-block": [
+    "--force",
+    "--id string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "delete-asset": [
+    "--asset-id string",
+    "--force",
+    "--landing-id string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "delete-block": [
+    "--blockid string",
+    "--force",
+    "--landing-id string",
+    "--merchant-id int",
+    "--page-id string",
+    "--project-id int"
+   ],
+   "delete-connector": [
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string",
+    "--type string"
+   ],
+   "delete-domain": [
+    "--force",
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string"
+   ],
+   "delete-language": [
+    "--language string",
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string"
+   ],
+   "delete-page": [
+    "--force",
+    "--merchant-id int",
+    "--page-id string",
+    "--project-id int",
+    "--slug string"
+   ],
+   "delete-restrictions": [
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string"
+   ],
+   "delete-website": [
+    "--force",
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string"
+   ],
+   "disable-preview": [
+    "--slug string"
+   ],
+   "duplicate-block": [
+    "--blockid string",
+    "--index int",
+    "--landing-id string",
+    "--merchant-id int",
+    "--page-id string",
+    "--project-id int"
+   ],
+   "duplicate-page": [
+    "--merchant-id int",
+    "--page-id string",
+    "--project-id int",
+    "--slug string"
+   ],
+   "duplicate-website": [
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string"
+   ],
+   "enable-preview": [
+    "--slug string"
+   ],
+   "get-ai-block": [
+    "--id string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "get-block": [
+    "--block-id string",
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string"
+   ],
+   "get-block-schema": [
+    "--module string"
+   ],
+   "get-block-translations": [
+    "--block-id string",
+    "--filter string",
+    "--locales string",
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string"
+   ],
+   "get-daily-reward": [
+    "--locale string",
+    "--project-id int"
+   ],
+   "get-full-structure": [
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string"
+   ],
+   "get-knowledge-block-utils-hooks": [
+    "--category string"
+   ],
+   "get-knowledge-blocks": [
+    "--category string"
+   ],
+   "get-knowledge-login-methods": [],
+   "get-knowledge-template-behavior": [
+    "--topic string"
+   ],
+   "get-landing": [
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string"
+   ],
+   "get-localization": [
+    "--slug string"
+   ],
+   "get-news-item": [
+    "--launcher-id string",
+    "--news-id int"
+   ],
+   "get-offer-chain": [
+    "--locale string",
+    "--project-id int"
+   ],
+   "get-page": [
+    "--merchant-id int",
+    "--page-id string",
+    "--project-id int",
+    "--slug string"
+   ],
+   "get-page-seo": [
+    "--merchant-id int",
+    "--page-id string",
+    "--project-id int",
+    "--slug string"
+   ],
+   "get-rendered-block-html": [
+    "--block-id string",
+    "--class-filter string",
+    "--locale string",
+    "--merchant-id int",
+    "--page-id string",
+    "--project-id int",
+    "--slug string"
+   ],
+   "get-store-data": [
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string"
+   ],
+   "get-structure": [
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string"
+   ],
+   "get-theme": [
+    "--page-path string",
+    "--scope string",
+    "--slug string"
+   ],
+   "get-theme-schema": [],
+   "list-agreements": [
+    "--merchant-id int"
+   ],
+   "list-assets": [
+    "--landing-id string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "list-block-modules": [],
+   "list-blocks": [
+    "--limit int",
+    "--merchant-id int",
+    "--page-id string",
+    "--project-id int",
+    "--slug string"
+   ],
+   "list-data-connections": [
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string"
+   ],
+   "list-launchers": [
+    "--landing-id string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "list-news-items": [
+    "--all",
+    "--launcher-id string",
+    "--limit int",
+    "--offset int",
+    "--page-size int"
+   ],
+   "list-pages": [
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string"
+   ],
+   "list-site-templates": [
+    "--account string",
+    "--tags string"
+   ],
+   "list-versions": [
+    "--all",
+    "--limit int",
+    "--merchant-id int",
+    "--page int",
+    "--page-size int",
+    "--project-id int",
+    "--slug string"
+   ],
+   "list-websites": [
+    "--all",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int"
+   ],
+   "move-block": [
+    "--destination int",
+    "--landing-id string",
+    "--merchant-id int",
+    "--page-id string",
+    "--project-id int",
+    "--source int"
+   ],
+   "patch-block": [
+    "--block-id string",
+    "--components string",
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string",
+    "--values string"
+   ],
+   "remove-block": [
+    "--block-id string",
+    "--force",
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string"
+   ],
+   "reorder-blocks": [
+    "--block-order string",
+    "--merchant-id int",
+    "--page-id string",
+    "--project-id int",
+    "--slug string"
+   ],
+   "search-blocks": [
+    "--limit int",
+    "--merchant-id int",
+    "--module string",
+    "--project-id int",
+    "--slug string"
+   ],
+   "set-landing-type": [
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string",
+    "--type string"
+   ],
+   "unbind-block-field": [
+    "--block-id string",
+    "--field string",
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string"
+   ],
+   "unbind-page-seo": [
+    "--field string",
+    "--locale string",
+    "--merchant-id int",
+    "--page-id string",
+    "--project-id int",
+    "--slug string"
+   ],
+   "update-ai-block": [
+    "--component-code string",
+    "--default-data internalBlockValues",
+    "--id string",
+    "--merchant-id int",
+    "--name string",
+    "--project-id int",
+    "--settings-code string"
+   ],
+   "update-block": [
+    "--data string",
+    "--landing-id string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "update-feature-toggles": [
+    "--disable-optimistic-store-preload",
+    "--disable-send-steam-id-to-store",
+    "--disable-unclaimed-indicator",
+    "--enable-expanded-ios-landscape-safe-area",
+    "--enable-lazy-load-store-block",
+    "--enable-purchase-button-when-item-in-cart",
+    "--enable-spa-custom-code",
+    "--enable-spa-navigation",
+    "--hide-buy-button-selector",
+    "--hide-gdpr-consent",
+    "--is-independent-windows-for-ios-mobile",
+    "--merchant-id int",
+    "--project-id int",
+    "--show-rewards-balance-in-header",
+    "--show-zero-rewards-balance",
+    "--slug string",
+    "--store-preload-limit int"
+   ],
+   "update-localization": [
+    "--data string",
+    "--slug string"
+   ],
+   "update-many-localization": [
+    "--data string",
+    "--slug string"
+   ],
+   "update-page": [
+    "--draft",
+    "--merchant-id int",
+    "--name string",
+    "--page-id string",
+    "--params string",
+    "--path string",
+    "--project-id int",
+    "--slug string",
+    "--type string"
+   ],
+   "update-page-seo": [
+    "--canonical-url string",
+    "--custom-head-html string",
+    "--description string",
+    "--indexable",
+    "--locale string",
+    "--manifest-enable",
+    "--manifest-icon192 string",
+    "--manifest-icon512 string",
+    "--merchant-id int",
+    "--og-image string",
+    "--page-id string",
+    "--project-id int",
+    "--slug string",
+    "--title string"
+   ],
+   "update-restrictions": [
+    "--countries string",
+    "--ips string",
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string",
+    "--type string"
+   ],
+   "update-seo-favicon": [
+    "--favicon string",
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string"
+   ],
+   "update-theme": [
+    "--calculation-type string",
+    "--page-path string",
+    "--scope string",
+    "--slug string",
+    "--tokens string"
+   ],
+   "update-translation": [
+    "--id string",
+    "--locale string",
+    "--merchant-id int",
+    "--page-id string",
+    "--project-id int",
+    "--slug string",
+    "--value string"
+   ],
+   "upload-asset": [
+    "--file string",
+    "--landing-id string",
+    "--merchant-id int",
+    "--project-id int",
+    "--type string"
+   ],
+   "validate-ai-block": [
+    "--component-code string",
+    "--merchant-id int",
+    "--project-id int",
+    "--settings-code string",
+    "--text-fields string"
+   ],
+   "validate-theme": [
+    "--calculation-type string",
+    "--tokens string"
+   ],
+   "verify-domain": [
+    "--domain string",
+    "--hosting string",
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string"
+   ],
+   "verify-website": [
+    "--draft-pages-ids string",
+    "--merchant-id int",
+    "--project-id int",
+    "--slug string"
+   ]
+  },
+  "skills": {
+   "install": [
+    "--agent string",
+    "--allow-untrusted",
+    "--dir string",
+    "--force",
+    "--from string",
+    "--global",
+    "--source xsolla skills sources list"
+   ],
+   "installed": [
+    "--agent string",
+    "--dir string",
+    "--global"
+   ],
+   "list": [
+    "--allow-untrusted",
+    "--from string",
+    "--source string"
+   ],
+   "show": [],
+   "sources": [],
+   "uninstall": [
+    "--agent string",
+    "--all",
+    "--dir string",
+    "--force",
+    "--global"
+   ]
+  },
+  "subscriptions": {
+   "activate-user-subscriptions": [
+    "--project-id int",
+    "--subscription-id int"
+   ],
+   "cancel-user-subscriptions": [
+    "--force",
+    "--project-id int",
+    "--subscription-id int"
+   ],
+   "change-plan-user-subscriptions": [
+    "--plan-external-id string",
+    "--project-id int",
+    "--subscription-id int"
+   ],
+   "create-plans": [
+    "--charge string",
+    "--description string",
+    "--external-id string",
+    "--grace-period string",
+    "--group-id string",
+    "--name string",
+    "--project-id int",
+    "--trial string"
+   ],
+   "create-products": [
+    "--description string",
+    "--group-id string",
+    "--name string",
+    "--project-id int"
+   ],
+   "delete-plans": [
+    "--force",
+    "--plan-id int",
+    "--project-id int"
+   ],
+   "delete-products": [
+    "--force",
+    "--product-id int",
+    "--project-id int"
+   ],
+   "disable-plans": [
+    "--force",
+    "--plan-id int",
+    "--project-id int"
+   ],
+   "enable-plans": [
+    "--plan-id int",
+    "--project-id int"
+   ],
+   "get-plans": [
+    "--plan-id int",
+    "--project-id int"
+   ],
+   "list-plans": [
+    "--all",
+    "--external-id string",
+    "--group-id string",
+    "--limit int",
+    "--offset int",
+    "--page-size int",
+    "--plan-id string",
+    "--product-id string",
+    "--project-id int"
+   ],
+   "list-plans-for-change-user-subscriptions": [
+    "--project-id int",
+    "--subscription-id int"
+   ],
+   "list-products": [
+    "--all",
+    "--group-id string",
+    "--limit int",
+    "--offset int",
+    "--page-size int",
+    "--product-id string",
+    "--project-id int"
+   ],
+   "list-user-subscription-payments": [
+    "--all",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int",
+    "--user-id string"
+   ],
+   "list-user-subscriptions": [
+    "--all",
+    "--limit int",
+    "--offset int",
+    "--page-size int",
+    "--project-id int",
+    "--status string"
+   ],
+   "update-change-plan-settings": [
+    "--allow-change-plan",
+    "--change-plan-type string",
+    "--merchant-id int",
+    "--project-id int"
+   ],
+   "update-plans": [
+    "--charge string",
+    "--description string",
+    "--external-id string",
+    "--grace-period string",
+    "--group-id string",
+    "--name string",
+    "--plan-id int",
+    "--project-id int",
+    "--trial string"
+   ],
+   "update-products": [
+    "--description string",
+    "--group-id string",
+    "--name string",
+    "--product-id int",
+    "--project-id int"
+   ],
+   "update-unsubscribe-settings": [
+    "--allow-cancel-from-paystation",
+    "--merchant-id int",
+    "--project-id int"
+   ]
+  },
+  "update": {},
+  "webhook": {
+   "listen": [
+    "--addr string",
+    "--fail-every int",
+    "--latency duration",
+    "--path string",
+    "--port string",
+    "--respond int",
+    "--respond-body string",
+    "--secret string"
+   ],
+   "trigger": [
+    "--list",
+    "--secret string",
+    "--to string"
+   ]
+  },
+  "webshop": {
+   "add-cart-item": [
+    "--cart-id string",
+    "--is-free",
+    "--project-id int",
+    "--quantity int",
+    "--sku string"
+   ],
+   "add-current-cart-item": [
+    "--is-free",
+    "--project-id int",
+    "--quantity int",
+    "--sku string"
+   ],
+   "admin-create-payment-token": [
+    "--custom-parameters string",
+    "--merchant-id int",
+    "--project-id int",
+    "--purchase string",
+    "--settings string",
+    "--user string"
+   ],
+   "admin-fill-cart": [
+    "--currency string",
+    "--items string",
+    "--merchant-id int",
+    "--project-id int",
+    "--user string"
+   ],
+   "admin-fill-cart-by-id": [
+    "--cart-id string",
+    "--currency string",
+    "--items string",
+    "--merchant-id int",
+    "--project-id int",
+    "--user string"
+   ],
+   "buy-virtual-item": [
+    "--project-id int",
+    "--quantity int",
+    "--sku string",
+    "--vc-sku string"
+   ],
+   "clear-cart": [
+    "--force",
+    "--project-id int"
+   ],
+   "clear-cart-by-id": [
+    "--cart-id string",
+    "--force",
+    "--project-id int"
+   ],
+   "create-order-cart": [
+    "--custom-parameters string",
+    "--project-id int",
+    "--settings string"
+   ],
+   "create-order-cart-by-id": [
+    "--cart-id string",
+    "--custom-parameters string",
+    "--project-id int",
+    "--settings string"
+   ],
+   "create-order-item": [
+    "--custom-parameters string",
+    "--project-id int",
+    "--quantity int",
+    "--settings string",
+    "--sku string"
+   ],
+   "fill-cart": [
+    "--currency string",
+    "--items string",
+    "--project-id int"
+   ],
+   "fill-cart-by-id": [
+    "--cart-id string",
+    "--currency string",
+    "--items string",
+    "--project-id int"
+   ],
+   "get-cart": [
+    "--project-id int"
+   ],
+   "get-cart-by-id": [
+    "--cart-id string",
+    "--project-id int"
+   ],
+   "get-order": [
+    "--order-id int",
+    "--project-id int"
+   ],
+   "grant-free-cart": [
+    "--project-id int",
+    "--settings string"
+   ],
+   "grant-free-cart-by-id": [
+    "--cart-id string",
+    "--project-id int",
+    "--settings string"
+   ],
+   "grant-free-item": [
+    "--project-id int",
+    "--quantity int",
+    "--sku string"
+   ],
+   "remove-cart-item": [
+    "--cart-id string",
+    "--force",
+    "--project-id int",
+    "--sku string"
+   ],
+   "remove-current-cart-item": [
+    "--force",
+    "--project-id int",
+    "--sku string"
+   ],
+   "search-orders": [
+    "--external-id string",
+    "--limit int",
+    "--merchant-id int",
+    "--offset int",
+    "--project-id int",
+    "--user string"
+   ]
+  }
+ }
+}

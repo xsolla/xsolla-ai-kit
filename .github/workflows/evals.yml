@@ -1,0 +1,106 @@
+name: Skill evals
+
+# Runs the eval suite in evals/ against the skills with Claude Code, and reports each
+# case's score with and without the kit.
+#
+# A run costs money and needs the ANTHROPIC_API_KEY secret, and the suite runs scripts from
+# the checked-out branch while that key is in the environment. So it never starts from a
+# pull request on its own:
+#   - by hand: Actions → Skill evals → Run workflow, on a branch of this repository;
+#   - weekly on main.
+# Keep the key in the `evals` environment and give that environment required reviewers, so
+# a run on any branch waits for an approval.
+#
+# It reports and does not block merging: an agent's behaviour varies from run to run.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Only cases with this tag, such as a skill name. Empty runs every case."
+        required: false
+        default: ""
+      runs:
+        description: "Runs per case"
+        required: false
+        default: "3"
+      without_kit:
+        description: "Also run every case without the kit, to see the difference"
+        type: boolean
+        default: true
+      max_cost_usd:
+        description: "Stop when the run has cost this much"
+        required: false
+        default: "40"
+  schedule:
+    - cron: "0 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evals:
+    name: Eval suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: evals
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The eval harness confines the agent's shell with bubblewrap and refuses to run a case
+      # unconfined. Ubuntu 24.04 blocks the unprivileged user namespaces bubblewrap needs.
+      - name: Sandbox tools for the agent's shell
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+      # Pinned: a new Claude Code can change scores, and that should show up as its own change.
+      - name: Install Claude Code
+        run: npm install --global @anthropic-ai/claude-code@2.1.327
+
+      - name: Run the suite
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TAG: ${{ inputs.tag }}
+          RUNS: ${{ inputs.runs || '3' }}
+          WITHOUT_KIT: ${{ github.event_name == 'schedule' || inputs.without_kit }}
+          MAX_COST_USD: ${{ inputs.max_cost_usd || '40' }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::The ANTHROPIC_API_KEY secret is not set for the evals environment."
+            exit 1
+          fi
+          # --threshold 0: scores are reported, not enforced. The summary step fails the job
+          # when the harness case fails, and a run cut short by the cost ceiling exits 2.
+          args=(--trust-plugin --no-publish --threshold 0 -j 4 --runs "$RUNS"
+                --max-cost-usd "$MAX_COST_USD" --output-dir results --json results/run.json)
+          if [ -n "$TAG" ]; then args+=(--tag harness --tag "$TAG"); fi
+          if [ "$WITHOUT_KIT" != "true" ]; then args+=(--ablation none); fi
+          mkdir -p results
+          evals/run.sh "${args[@]}"
+
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f results/run.json ]; then
+            python3 evals/summary.py results/run.json | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No results were written." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eval-results
+          path: results/
+          if-no-files-found: ignore

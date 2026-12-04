@@ -26,7 +26,8 @@ stop to ask "should I continue?".
 
 - The user will write and deploy the code → stop and open `shop-setup`.
 - Otherwise, no local repo, or the user says they don't code or don't want to run
-  servers → Xsolla's side. Say so in one line and continue; don't ask.
+  servers → Xsolla's side. Don't ask. Open the first message with one line saying the
+  shop is built in Shop Builder, on Xsolla's side, with no code or servers for the user.
 - A local repo with storefront code and no stated preference → put the question in the
   batch below, with **Shop Builder** as the recommended answer when the user has not
   said they will maintain the code. **Shop building paths** in `AGENTS.md` explains the
