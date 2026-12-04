@@ -50,6 +50,8 @@ def create_duplicate(page: dict, slug: str, landing_id: str, known_connections: 
             raise common.CliError(f"expected one new paths connection for {page['path']}, found {len(created)}")
         patch(landing_id, "page", page_id, [{"op": "replace", "path": ["path", "connectionId"], "value": created[0]["id"]}])
     if page["fields"]:
+        # One block per package here: render_plan refuses an override of a package the
+        # reference has more or fewer than once.
         blocks = {common.block_identity(b)[0]: b for b in common.find_page(common.get_structure(slug), page["path"])["blocks"]}
         for package, overrides in page["fields"].items():
             patch(landing_id, "block", blocks[package]["_id"],

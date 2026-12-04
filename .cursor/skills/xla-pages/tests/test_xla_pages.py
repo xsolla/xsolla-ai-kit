@@ -90,6 +90,16 @@ class PlanTests(Base):
                 self.assertIn(expected, " | ".join(output["errors"]))
         self.assertEqual([], self.cli.writes())
 
+    def test_an_override_is_refused_when_the_reference_has_two_blocks_of_that_package(self) -> None:
+        reference = self.cli.page(DYNAMIC)
+        self.cli._attach(reference, self.cli._block("_xla-pages_hero", "1.0.7", {"title": "A second hero"}))
+        code, output, _ = harness.prepare(self.dir, [OWN])
+        self.assertEqual(1, code)
+        self.assertIn("has 2 @xla-pages/hero blocks; an override needs exactly one", " | ".join(output["errors"]))
+        code, plan, _ = harness.prepare(self.dir, [row()])  # without an override the page can still be copied
+        self.assertEqual(0, code, plan)
+        self.assertEqual([], self.cli.writes())
+
     def test_two_rows_cannot_take_one_path_and_the_site_has_a_page_limit(self) -> None:
         code, output, _ = harness.prepare(self.dir, [row(), row()])
         self.assertIn("already taken", " | ".join(output["errors"]))
@@ -178,6 +188,11 @@ class ApplyTests(Base):
                 self.assertEqual((1, "stopped", 0), (code, report["status"], report["writes"]))
                 self.assertIn(expected, report["reason"])
                 self.assertEqual([], self.cli.writes())
+
+    def test_ids_the_cli_reports_as_strings_match_the_numbers_in_the_config(self) -> None:
+        self.cli.context = {"merchant_id": str(stand_in_cli.MERCHANT), "project_id": str(stand_in_cli.PROJECT)}
+        report, _ = self.applied([row()])
+        self.assertEqual({"/payment/acme/:slug": "pass"}, report["pages"])
 
     def test_a_published_site_is_written_only_when_the_config_names_it(self) -> None:
         self.cli.site["metadata"]["publishedAt"] = "2026-11-20T00:00:00Z"

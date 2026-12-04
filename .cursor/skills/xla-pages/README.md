@@ -38,7 +38,8 @@ cd skills/xla-pages && python3 -m unittest discover -s tests -v
 ```
 
 They run against `tests/stand_in_cli.py`, a stateful stand-in for the CLI with invented values.
-Covered: a plan takes blocks and versions from the reference; fifteen kinds of refused row; the
+Covered: a plan takes blocks and versions from the reference; fifteen kinds of refused row; an
+override of a package the reference has twice; ids the CLI reports as strings; the
 page limit; each way to create a page; nine stops before the first write (an edited plan, a wrong
 confirmation id, a changed site, a published site, the wrong CLI target, sandbox mode, a missing
 command, a missing flag, another site); a published site the config names; a stop partway; the
