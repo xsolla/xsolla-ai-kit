@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Say whether the installed CLI can apply a plan: every command and flag it needs is in --help.
 
-The CLI version number is not checked. Reads `--help` only.
+The CLI version number is not checked. Reads `--help` only. A needed command whose help calls it
+deprecated is listed under `deprecated`: it still works today and doesn't block, but a CLI that
+drops it will fail this gate.
 
     python3 -I cli_gate.py --plan <run>/plan.json
 """
@@ -18,12 +20,14 @@ import xla_common as common  # noqa: E402
 
 
 def needed_commands(plan: dict) -> list[str]:
-    needed = {"update-page-seo"}
+    needed = {"update-page-seo", "get-page-seo"}  # get-page-seo reads every page back
     for page in plan.get("pages", []):
         if page["method"] == "scratch":
             needed |= {"add-page", "create-block", "bind-block-field", "update-block"}
             if page.get("seo"):
                 needed.add("bind-page-seo")
+            if page.get("connections"):
+                needed.add("add-data-connection")
         else:
             needed |= {"duplicate-page", "update-page"}
             if page.get("provider"):
@@ -42,8 +46,23 @@ def missing(plan: dict) -> list[str]:
             lacking.append(command)
             continue
         flags = common.help_flags(text)
-        lacking += [f"{command} {flag}" for flag in common.WRITE_FLAGS[command] if flag not in flags]
+        lacking += [f"{command} {flag}" for flag in common.COMMAND_FLAGS[command] if flag not in flags]
     return lacking
+
+
+def is_deprecated(help_text: str) -> bool:
+    """The CLI puts "Deprecated. Use ..." in a command's description, above its usage."""
+    for line in help_text.splitlines():
+        if line.strip() == "Usage:":
+            return False
+        if line.strip().startswith("Deprecated"):
+            return True
+    return False
+
+
+def deprecated(plan: dict) -> list[str]:
+    return [command for command in needed_commands(plan)
+            if is_deprecated(common.execute_help(("shopbuilder", command)))]
 
 
 def main() -> int:
@@ -53,10 +72,11 @@ def main() -> int:
     try:
         plan = common.load_json(args.plan, "plan")
         lacking = missing(plan)
+        old = deprecated(plan)
     except (ValueError, KeyError) as exc:
         print(json.dumps({"ok": False, "error": str(exc)}, indent=2))
         return 1
-    print(json.dumps({"ok": not lacking, "needs": needed_commands(plan), "missing": lacking}, indent=2))
+    print(json.dumps({"ok": not lacking, "needs": needed_commands(plan), "missing": lacking, "deprecated": old}, indent=2))
     return 0 if not lacking else 1
 
 

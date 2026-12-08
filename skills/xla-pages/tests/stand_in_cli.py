@@ -14,13 +14,15 @@ PATHS, DATA = "ugc-d-paths-games-provider-v2", "ugc-d-data-game-provider-v2"
 ROUTE = "#VC:conn-route-params:slug"
 
 # The blocks service: {module: {version: (package, schema fields, default values)}}.
+HERO = ("@xla-pages/hero",
+        ["title", "description", "image", "purchaseSku", "partnerName", "providerSlug"],
+        {"title": "Default title", "description": "", "image": "", "purchaseSku": "",
+         "coBrand": {"visible": True}, "provider": "none", "partnerName": "", "providerSlug": ""})
 CATALOG = {
-    "_xla-pages_hero": {"1.0.7": ("@xla-pages/hero",
-                                  ["title", "description", "image", "purchaseSku", "partnerName", "providerSlug"],
-                                  {"title": "Default title", "description": "", "image": "", "purchaseSku": "",
-                                   "coBrand": {"visible": True}, "provider": "none", "partnerName": "", "providerSlug": ""})},
-    "_xla-pages_top-up-packages": {"0.1.0": ("@xla-pages/top-up-packages", ["currencyName", "title"],
-                                              {"currencyName": "", "title": "", "provider": "none"})},
+    # 1.1.0 is published but on no page: the reference pages are a release behind, as the live site's are.
+    "_xla-pages_hero": {"1.0.7": HERO, "1.1.0": HERO},
+    "_xla-pages_top-up-packages": {"0.1.0": ("@xla-pages/top-up-packages", ["currencyName", "title", "gamesJson"],
+                                              {"currencyName": "", "title": "", "gamesJson": "", "provider": "none"})},
     "_xla-pages_top-up": {"0.0.2": ("@xla-pages/top-up", ["gamesJson"], {"gamesJson": "", "providerId": "", "title": ""})},
     "_xla-pages_faq": {"0.0.2": ("@xla-pages/faq", ["faqJson"], {"faqJson": "", "title": "FAQ"})},
 }
@@ -34,6 +36,7 @@ FLAGS = {
     "create-block": ["--slug", "--page-id", "--module", "--block-version"],
     "bind-block-field": ["--slug", "--block-id", "--connection-id", "--field", "--key"],
     "bind-page-seo": ["--slug", "--page-id", "--connection-id", "--field", "--key"],
+    "get-page-seo": ["--slug", "--page-id"],
 }
 
 
@@ -46,13 +49,18 @@ class StandInCli:
         self.ids = (f"id{n:04d}" for n in itertools.count(1))
         self.calls: list[list[str]] = []
         self.flags = copy.deepcopy(FLAGS)
+        self.deprecated = {"update-block"}  # as CLI 1.10.0's help says
         self.fail_on: str | None = None  # a command name that fails once reached
+        self.render_nothing = False  # the preview answers with no element at all
         self.context = {"merchant_id": MERCHANT, "project_id": PROJECT}
         self.connections: dict[str, dict] = {"conn-route-params": self._conn("conn-route-params", "route-params-provider", {})}
         self.site = {"_id": "landing0001", "domain": SLUG, "merchantId": MERCHANT, "projectId": PROJECT,
                      "metadata": {}, "pages": []}
         shared = self._add_conn(DATA, {"publisherProjectId": "2002", "slug": ROUTE})
-        catalog = self._add_conn("ugc-d-catalog-games-provider-v2", {"publisherProjectId": "2002", "mode": "top_up"})
+        # As on the live site, the catalog connection's own input holds a reference to another
+        # connection's output, so the list it returns follows the slug in the URL.
+        catalog = self._add_conn("ugc-d-catalog-games-provider-v2",
+                                 {"publisherProjectId": "2002", "mode": "top_up", "providerName": ROUTE})
         self._page("/payment/paysafecard", "Paysafecard", [
             self._block("_xla-pages_hero", "1.0.7", {"title": "Pay with Paysafecard", "description": "Prepaid.",
                                                      "image": "https://cdn.example/p.jpg",
@@ -60,17 +68,25 @@ class StandInCli:
             self._block("_xla-pages_top-up", "0.0.2", {"gamesJson": f"#VC:{catalog}:gamesJson", "providerId": "paysafecard",
                                                       "title": "Top up with Paysafecard"}),
             self._block("_xla-pages_faq", "0.0.2", {"faqJson": "[]"}),
-        ], canonical="https://x.la/payment/paysafecard")
+        ], canonical="https://x.la/payment/paysafecard",
+            seo_texts={"title": {"en-US": "Pay with Paysafecard"}, "description": {"en-US": "Prepaid."}})
         dynamic = self._page("/payment/paysafecard/:slug", "Cobrand Paysafecard", [], canonical="https://x.la/payment/paysafecard/:slug",
                              provider_input={"publisherProjectId": "2002", "mode": "payment:11"})
         own = dynamic["dataConnectionId"]
+        # As on the live site: many locales, the binding in en-US only, the other fields plain text.
+        # A copy's binding follows the copy, so it is rebound to the copy's own data connection.
+        dynamic["seo"]["texts"] = {"title": {"en-US": f"#VC:{own}:title", "de-DE": "Spiel kaufen"},
+                                   "description": {"en-US": "Prepaid games", "de-DE": "Prepaid-Spiele"},
+                                   "ogImage": {"en-US": "https://cdn.example/og.jpg"}}
         for block in (
             self._block("_xla-pages_hero", "1.0.7", {"title": f"#VC:{shared}:title", "description": f"#VC:{shared}:shortDescription",
                                                      "image": f"#VC:{shared}:cover", "purchaseSku": f"#VC:{shared}:sku",
                                                      "coBrand": {"visible": True, "partnerName": "Paysafecard"},
                                                      "provider": "paysafecard"}, drop=("partnerName", "providerSlug")),
             self._block("_xla-pages_top-up-packages", "0.1.0", {"currencyName": f"#VC:{shared}:currencyName",
-                                                                "title": f"#VC:{shared}:title", "provider": "paysafecard"}),
+                                                                "title": f"#VC:{shared}:title",
+                                                                "gamesJson": f"#VC:{catalog}:gamesJson",
+                                                                "provider": "paysafecard"}),
             self._block("_xla-pages_faq", "0.0.2", {"faqJson": f"#VC:{own}:faqJson"}),
         ):
             self._attach(dynamic, block)
@@ -113,8 +129,10 @@ class StandInCli:
         if cid in self.connections and usage in self.connections[cid]["usedBy"]:
             self.connections[cid]["usedBy"].remove(usage)
 
-    def _page(self, path: str, name: str, blocks: list, canonical: str = "", provider_input: dict | None = None) -> dict:
-        page = {"_id": next(self.ids), "name": name, "blocks": [], "metadata": {}, "seo": {"canonicalUrl": canonical}}
+    def _page(self, path: str, name: str, blocks: list, canonical: str = "", provider_input: dict | None = None,
+              seo_texts: dict | None = None) -> dict:
+        page = {"_id": next(self.ids), "name": name, "blocks": [], "metadata": {},
+                "seo": {"canonicalUrl": canonical, "indexable": True, "texts": copy.deepcopy(seo_texts or {})}}
         usage = f"page:{page['_id']}"
         if ":" in path:
             match = [c for c in self.connections.values() if c["dataProviderId"] == PATHS and c["input"] == provider_input]
@@ -154,14 +172,16 @@ class StandInCli:
     # ------------------------------------------------------------------ the CLI
 
     def writes(self) -> list[list[str]]:
-        reads = {"get-structure", "get-localization", "list-data-connections", "list"}
+        reads = {"get-structure", "get-localization", "list-data-connections", "list",
+                 "get-page-seo", "get-rendered-block-html"}
         return [call for call in self.calls if call[1] not in reads]
 
     def help(self, command: tuple[str, ...]) -> str:
         name = command[-1]
         if name not in self.flags:
             return "Usage:\n  xsolla shopbuilder [command]\n"
-        lines = [f"Usage:\n  xsolla shopbuilder {name} [flags]\n", "Flags:"]
+        lines = [f"A command\n\nDeprecated. Use something else.\n" if name in self.deprecated else "A command\n",
+                 f"Usage:\n  xsolla shopbuilder {name} [flags]\n", "Flags:"]
         lines += [f"      {flag} string   A flag" for flag in self.flags[name]]
         return "\n".join(lines) + "\n\nGlobal Flags:\n      --json   Emit pure JSON\n"
 
@@ -204,16 +224,25 @@ class StandInCli:
         if page["path"]["type"] == "dynamic":
             self._use(page["path"]["connectionId"], usage)
             page["dataConnectionId"] = self._linked(self.connections[source["dataConnectionId"]]["input"], usage)
+        for texts in page["seo"].get("texts", {}).values():
+            for locale, text in texts.items():
+                texts[locale] = self._follow(text, source, page)
         for block in source["blocks"]:
             clone = copy.deepcopy(block)
             clone["_id"] = next(self.ids)
             fields = clone["values"]["internalBlockValues"]
             for key, value in fields.items():
-                if isinstance(value, str) and value.startswith(f"#VC:{source.get('dataConnectionId')}:"):
-                    fields[key] = value.replace(source["dataConnectionId"], page["dataConnectionId"], 1)
+                fields[key] = self._follow(value, source, page)
             self._attach(page, clone)
         self.site["pages"].append(page)
         return {"page": copy.deepcopy(page), "connections": {}}
+
+    def _follow(self, value: object, source: dict, page: dict) -> object:
+        """A value bound to the source's data connection is rebound to the copy's own."""
+        old = source.get("dataConnectionId")
+        if isinstance(value, str) and old and value.startswith(f"#VC:{old}:"):
+            return value.replace(old, page["dataConnectionId"], 1)
+        return value
 
     def _cmd_update_page(self, opts: dict) -> dict:
         page = self._page_by_id(opts["--page-id"])
@@ -278,5 +307,28 @@ class StandInCli:
         return {}
 
     def _cmd_bind_page_seo(self, opts: dict) -> dict:
-        self._page_by_id(opts["--page-id"]).setdefault("seoBindings", {})[opts["--field"]] = opts["--key"]
+        page = self._page_by_id(opts["--page-id"])
+        # The server writes the "#VC:..." reference as the SEO text of one locale, en-US by default.
+        page["seo"]["texts"].setdefault(opts["--field"], {})["en-US"] = f"#VC:{opts['--connection-id']}:{opts['--key']}"
+        self._use(opts["--connection-id"], f"page:{page['_id']}")
         return {}
+
+    def _cmd_get_page_seo(self, opts: dict) -> dict:
+        page = self._page_by_id(opts["--page-id"])
+        seo = page["seo"]
+        # The server resolves these three only; openGraphTitle and openGraphDescription are not in it.
+        localized = {field: {"enable": True, "localizationId": f"L:{page['_id']}-{field}",
+                             "translations": copy.deepcopy(seo["texts"].get(field, {}))}
+                     for field in ("title", "description", "ogImage")}
+        return {"domain": SLUG, "pageId": page["_id"],
+                "seo": {**localized, "indexable": seo.get("indexable", True),
+                        "canonicalUrl": seo.get("canonicalUrl", ""), "customHeadHTML": "", "manifest": None},
+                "siteFavicon": ""}
+
+    def _cmd_get_rendered_block_html(self, opts: dict) -> dict:
+        """No HTML comes back: the command answers with the rendered CSS class names only."""
+        page = self._page_by_id(opts["--page-id"])
+        classes = [] if self.render_nothing else [f"sb-{block['devName'].rsplit('/', 1)[-1]}" for block in page["blocks"]]
+        return {"previewUrl": f"https://preview.example/{SLUG}{page['path']['pathSegment']}/{opts['--locale']}",
+                "blockId": None, "blockFound": False, "classFilter": None,
+                "classCount": len(classes), "classes": classes, "truncatedClasses": False}

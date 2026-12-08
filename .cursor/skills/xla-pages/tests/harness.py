@@ -22,13 +22,30 @@ import verify_pages  # noqa: E402
 import xla_common as common  # noqa: E402
 
 EMPTY_MODE = "provider_name:nobody"  # the stand-in catalog has no games for this filter
+EMPTY_PROJECT = "9999"  # nor any game at all for this publisher project
 
 
-def patched(cli: stand_in_cli.StandInCli):
+def catalog_has_data(params: dict) -> bool:
+    return params["publisher_project_id"] != EMPTY_PROJECT and params.get("mode") != EMPTY_MODE
+
+
+def registry_blocks() -> list:
+    """The stand-in custom-block registry: each module at its highest published version."""
+    return [{"id": module, "name": versions[next(iter(versions))][0],
+             "version": max(versions, key=common.version_key)}
+            for module, versions in stand_in_cli.CATALOG.items()]
+
+
+def unreachable_registry() -> list:
+    raise common.CliError("the custom-block registry did not answer: timed out")
+
+
+def patched(cli: stand_in_cli.StandInCli, registry=registry_blocks):
     stack = contextlib.ExitStack()
     stack.enter_context(mock.patch.object(common, "execute", cli))
     stack.enter_context(mock.patch.object(common, "execute_help", cli.help))
-    stack.enter_context(mock.patch.object(common, "catalog_has_games", lambda project, mode: mode != EMPTY_MODE))
+    stack.enter_context(mock.patch.object(common, "catalog_has_data", catalog_has_data))
+    stack.enter_context(mock.patch.object(common, "registry_blocks", registry))
     return stack
 
 
