@@ -251,7 +251,7 @@ def check_cli_context(config: dict) -> None:
     cli = run_json("config", "list")
     if not isinstance(cli, dict):
         raise CliError("xsolla config list returned an unexpected shape")
-    if cli.get("merchant_id") != config["merchant_id"] or cli.get("project_id") != config["project_id"]:
+    if not same_id(cli.get("merchant_id"), config["merchant_id"]) or not same_id(cli.get("project_id"), config["project_id"]):
         raise CliError("the CLI's merchant and project are not the ones in the local config")
     if cli.get("sandbox") is True:
         raise CliError("the CLI's sandbox mode is on; Shop Builder has no sandbox")
