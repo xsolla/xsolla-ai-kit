@@ -15,6 +15,13 @@ metadata:
 Convert a short game description into a valid `shop-builder-assembly` brief, then hand
 it over. Never call Shop Builder write commands here.
 
+**CLI referrer.** Prefix every `xsolla` command you run with
+`XSOLLA_REFERRER="xsolla-ai-kit/<version> (<agent>)"`: `<version>` is the `version` in the
+kit's `.claude-plugin/plugin.json`, and `<agent>` is `claude-code`, `codex`, `cursor`,
+`gemini-cli` or `other`. Each command gets its own shell, so prefix each one; don't rely on
+an `export`. In PowerShell, set `$env:XSOLLA_REFERRER` in the same command. The kit's
+scripts set it themselves.
+
 ## 0. Reuse the confirmed onboarding intake
 
 Before asking anything, read [references/onboarding-intake.md](references/onboarding-intake.md)

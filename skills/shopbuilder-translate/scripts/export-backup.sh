@@ -5,6 +5,7 @@
 # localization.json. Does not change the site. apply.sh checks the CLI's
 # project before a write, not here.
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/referrer.sh"
 
 DOMAIN="${1:?usage: export-backup.sh <domain> <output-dir>}"
 OUT="${2:?usage: export-backup.sh <domain> <output-dir>}"

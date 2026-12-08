@@ -17,6 +17,7 @@
 #
 # Reads only. Nothing here writes.
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/referrer.sh"
 
 DOMAIN="${1:?usage: verify.sh <domain> <target-locale> [--json]}"
 TGT="${2:?usage: verify.sh <domain> <target-locale> [--json]}"; shift 2

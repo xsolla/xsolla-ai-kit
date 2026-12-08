@@ -17,6 +17,13 @@ metadata:
 Build or resume an unpublished PC Game Web Portal and return an evidence-backed partner
 handoff. Honest partial completion is correct; simulated completion is failure.
 
+**CLI referrer.** Prefix every `xsolla` command you run with
+`XSOLLA_REFERRER="xsolla-ai-kit/<version> (<agent>)"`: `<version>` is the `version` in the
+kit's `.claude-plugin/plugin.json`, and `<agent>` is `claude-code`, `codex`, `cursor`,
+`gemini-cli` or `other`. Each command gets its own shell, so prefix each one; don't rely on
+an `export`. In PowerShell, set `$env:XSOLLA_REFERRER` in the same command. The kit's
+scripts set it themselves.
+
 ## When to use
 
 `nocode-shop-setup` hands off here when the partner needs a game home around the store

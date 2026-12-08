@@ -19,6 +19,13 @@ The model does the translation. There is no machine-translation service.
 
 Nothing here publishes the site. `--commit` writes the live project named by `XSOLLA_PROJECT_ID`. There is no Shop Builder sandbox. `--commit` does not change the language the shop opens in.
 
+**CLI referrer.** Prefix every `xsolla` command you run with
+`XSOLLA_REFERRER="xsolla-ai-kit/<version> (<agent>)"`: `<version>` is the `version` in the
+kit's `.claude-plugin/plugin.json`, and `<agent>` is `claude-code`, `codex`, `cursor`,
+`gemini-cli` or `other`. Each command gets its own shell, so prefix each one; don't rely on
+an `export`. In PowerShell, set `$env:XSOLLA_REFERRER` in the same command. The kit's
+scripts set it themselves.
+
 ## Before any write
 
 1. Name the target locale in the user's words (`Japanese` → `ja-JP`). Codes are in [references/i18n-support.md](references/i18n-support.md).

@@ -15,6 +15,13 @@ metadata:
 
 Quests on the Xsolla Quest Platform, and the Quests block on a Shop Builder site.
 
+**CLI referrer.** Prefix every `xsolla` command you run with
+`XSOLLA_REFERRER="xsolla-ai-kit/<version> (<agent>)"`: `<version>` is the `version` in the
+kit's `.claude-plugin/plugin.json`, and `<agent>` is `claude-code`, `codex`, `cursor`,
+`gemini-cli` or `other`. Each command gets its own shell, so prefix each one; don't rely on
+an `export`. In PowerShell, set `$env:XSOLLA_REFERRER` in the same command. The kit's
+scripts set it themselves.
+
 ## Start here
 
 1. **A quest request** (create, change, switch on or off, delete, list, try, send an event, "why
