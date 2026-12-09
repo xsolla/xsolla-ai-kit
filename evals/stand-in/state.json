@@ -1,0 +1,54 @@
+{
+  "version": "1.10.0",
+  "config": {
+    "merchant_id": 900001,
+    "project_id": 900002,
+    "sandbox": false
+  },
+  "reads": {
+    "auth list-account": {
+      "accounts": [
+        {
+          "login": "developer@example.com",
+          "context": "publisher",
+          "slot": "default",
+          "active": true,
+          "expired": false,
+          "expires_at": "2099-01-01T00:00:00+00:00"
+        }
+      ],
+      "current": "default"
+    },
+    "auth status": {
+      "authenticated": true,
+      "context": "publisher",
+      "expired": false,
+      "expires_at": "2099-01-01T00:00:00+00:00",
+      "login": "developer@example.com",
+      "profile": "default",
+      "slot": "default",
+      "token_type": "Bearer"
+    },
+    "publisher list-projects": {
+      "items": [
+        {
+          "id": 900002,
+          "name": "Pocket Orchard (test)"
+        }
+      ]
+    },
+    "shopbuilder list-block-modules": {
+      "blocks": [
+        {
+          "module": "faq",
+          "uiName": "FAQs"
+        }
+      ],
+      "cannotCreate": [
+        "header — auto-created with every site; modify via update_block",
+        "common-layout — auto-created with every site",
+        "side-by-side-layout — auto-created with every site"
+      ]
+    }
+  }
+}
