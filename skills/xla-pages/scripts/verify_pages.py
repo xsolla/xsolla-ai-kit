@@ -77,8 +77,15 @@ def seo_unverified(plan_page: dict) -> list[str]:
             for field in plan_page.get("seo", {}) if field not in common.SEO_READABLE_FIELDS]
 
 
-def seo_problems(plan_page: dict, slug: str, page: dict, reference: dict, own: str) -> list[str]:
-    """The page's SEO against its plan: the canonical URL, and the bindings or the reference's texts."""
+def seo_problems(plan_page: dict, slug: str, page: dict, reference: dict, own: str,
+                 review: list | None = None) -> list[str]:
+    """The page's SEO against its plan: the canonical URL, and the bindings a scratch row asked for.
+
+    A duplicate's own SEO is never written by a row, so comparing it with the reference's cannot
+    fail the page: equal means "nobody has touched it yet", which for a page copied from another
+    provider's page is SEO that still names that provider. That goes to `review` for a person to
+    read, and a later correction in the Editor must not turn into a failing check.
+    """
     try:
         seo = common.get_page_seo(slug, str(page["_id"]))
     except common.CliError as exc:
@@ -95,17 +102,23 @@ def seo_problems(plan_page: dict, slug: str, page: dict, reference: dict, own: s
             if written != wanted:
                 problems.append(f"seo {field} for {common.DEFAULT_LOCALE} is {written!r}, not {wanted!r}")
         return problems
+    if review is None:
+        return problems
     try:
         reference_seo = common.get_page_seo(slug, str(reference["_id"]))
     except common.CliError as exc:
-        return problems + [f"the reference's SEO was not read: {exc}"]
-    for field in common.SEO_READABLE_FIELDS:
-        mine, theirs = seo_text(seo.get(field)), seo_text(reference_seo.get(field))
-        if mine != theirs:
-            problems.append(f"seo {field} {differing_locales(mine, theirs)}")
-    if seo.get("indexable") != reference_seo.get("indexable"):
-        problems.append(f"seo indexable is {seo.get('indexable')!r}, "
-                        f"not the reference's {reference_seo.get('indexable')!r}")
+        review.append(f"{plan_page['path']}: the reference's SEO was not read, so nothing compared "
+                      f"the copy's with it: {exc}")
+        return problems
+    changed = [f"{field} {differing_locales(mine, theirs)}" for field in common.SEO_READABLE_FIELDS
+               if (mine := seo_text(seo.get(field))) != (theirs := seo_text(reference_seo.get(field)))]
+    if changed:
+        review.append(f"{plan_page['path']}: the SEO already differs from the reference's — "
+                      + "; ".join(changed))
+    else:
+        review.append(f"{plan_page['path']}: the SEO is unchanged from {plan_page['reference']}. "
+                      "Nothing wrote it, so read it: a page copied from another provider's page "
+                      "keeps that provider's title and description.")
     return problems
 
 
@@ -131,8 +144,14 @@ def render_skipped(plan_page: dict) -> list[str]:
             "is, so ':slug' is not a game"] if plan_page["kind"] == "dynamic" else []
 
 
+def render_available() -> bool:
+    """Whether the CLI has the render command at all. A CLI that lacks it is not a page problem."""
+    command = ("shopbuilder", "get-rendered-block-html")
+    return common.has_command(common.execute_help(command), command)
+
+
 def verify_page(plan_page: dict, structure: dict, connections: dict, backup_structure: dict,
-                backup_connections: dict, render: bool = False) -> list[str]:
+                backup_connections: dict, render: bool = False, review: list | None = None) -> list[str]:
     """The exact differences between a page on the site and what the plan promised. Empty = pass."""
     page = common.find_page(structure, plan_page["path"])
     if not page:
@@ -147,7 +166,7 @@ def verify_page(plan_page: dict, structure: dict, connections: dict, backup_stru
         problems.append(f"the page is not {plan_page['kind']}")
     if (page.get("metadata") or {}).get("publishedAt"):
         problems.append("the page is published")
-    problems += seo_problems(plan_page, slug, page, reference, str(page.get("dataConnectionId")))
+    problems += seo_problems(plan_page, slug, page, reference, str(page.get("dataConnectionId")), review)
     if render:
         problems += render_smoke(plan_page, slug, page)
 
@@ -203,16 +222,22 @@ def verify_page(plan_page: dict, structure: dict, connections: dict, backup_stru
 
 
 def verify_plan(plan: dict, structure: dict, connections: dict, backup_structure: dict,
-                backup_connections: dict, render: bool = False) -> dict:
-    return {page["path"]: verify_page(page, structure, connections, backup_structure, backup_connections, render) or "pass"
+                backup_connections: dict, render: bool = False, review: list | None = None) -> dict:
+    return {page["path"]: verify_page(page, structure, connections, backup_structure,
+                                      backup_connections, render, review) or "pass"
             for page in plan["pages"]}
 
 
-def not_checked(plan: dict, render: bool) -> dict:
+def not_checked(plan: dict, render: bool, can_render: bool = True) -> dict:
     """What a pass does not cover, named rather than left out."""
     report = {"seo_unverified": [item for page in plan["pages"] for item in seo_unverified(page)]}
-    report["render_skipped"] = ([item for page in plan["pages"] for item in render_skipped(page)]
-                                if render else ["--render was not given; no page was rendered"])
+    if not render:
+        report["render_skipped"] = ["--render was not given; no page was rendered"]
+    elif not can_render:
+        report["render_skipped"] = ["the CLI has no get-rendered-block-html, so no page was "
+                                    "rendered; that is the CLI, not the pages"]
+    else:
+        report["render_skipped"] = [item for page in plan["pages"] for item in render_skipped(page)]
     return report
 
 
@@ -230,12 +255,16 @@ def main() -> int:
         backup_structure, backup_connections, _ = load_backup(args.backup_dir)
         structure, connections = common.read_site(config["site_slug"])
         common.check_target(structure, config, for_write=False)
-        result = verify_plan(plan, structure, connections, backup_structure, backup_connections, args.render)
+        can_render = args.render and render_available()
+        review: list = []
+        result = verify_plan(plan, structure, connections, backup_structure, backup_connections,
+                             can_render, review)
     except (ValueError, KeyError, common.CliError) as exc:
         print(json.dumps({"ok": False, "error": str(exc)}, indent=2))
         return 1
     passed = all(value == "pass" for value in result.values())
-    print(json.dumps({"ok": passed, "pages": result, **not_checked(plan, args.render)}, indent=2, ensure_ascii=False))
+    print(json.dumps({"ok": passed, "pages": result, "seo_review": review,
+                      **not_checked(plan, args.render, can_render)}, indent=2, ensure_ascii=False))
     return 0 if passed else 1
 
 

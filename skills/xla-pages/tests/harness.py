@@ -29,14 +29,17 @@ def catalog_has_data(params: dict) -> bool:
     return params["publisher_project_id"] != EMPTY_PROJECT and params.get("mode") != EMPTY_MODE
 
 
-def registry_blocks() -> list:
+REGISTRY_URL = "https://registry.invalid/getBlocks"  # never reached: registry_blocks is replaced
+
+
+def registry_blocks(url: str) -> list:
     """The stand-in custom-block registry: each module at its highest published version."""
     return [{"id": module, "name": versions[next(iter(versions))][0],
              "version": max(versions, key=common.version_key)}
             for module, versions in stand_in_cli.CATALOG.items()]
 
 
-def unreachable_registry() -> list:
+def unreachable_registry(url: str) -> list:
     raise common.CliError("the custom-block registry did not answer: timed out")
 
 
@@ -59,9 +62,11 @@ def run(module, *argv: str) -> tuple[int, dict]:
 
 def write_config(directory: Path, **changes) -> Path:
     config = {"merchant_id": stand_in_cli.MERCHANT, "project_id": stand_in_cli.PROJECT,
-              "site_slug": stand_in_cli.SLUG, "write_to_published_site": False, **changes}
+              "site_slug": stand_in_cli.SLUG, "write_to_published_site": False,
+              "blocks_registry_url": REGISTRY_URL, **changes}
     path = Path(directory) / "config.json"
-    path.write_text(json.dumps(config), encoding="utf-8")
+    # A change to None leaves the key out, which is how a test writes a config without one.
+    path.write_text(json.dumps({k: v for k, v in config.items() if v is not None}), encoding="utf-8")
     return path
 
 

@@ -58,6 +58,8 @@ def create_duplicate(page: dict, slug: str, landing_id: str, known_connections: 
                                 known_connections, page["path"])
         patch(landing_id, "page", page_id, [{"op": "replace", "path": ["path", "connectionId"], "value": new_id}])
     if page["fields"]:
+        # One block per package here: render_plan refuses an override of a package the
+        # reference has more or fewer than once.
         blocks = {common.block_identity(b)[0]: b for b in common.find_page(common.get_structure(slug), page["path"])["blocks"]}
         for package, overrides in page["fields"].items():
             patch(landing_id, "block", blocks[package]["_id"],
@@ -76,12 +78,12 @@ def create_scratch(page: dict, slug: str, landing_id: str, backup_structure: dic
         raise common.CliError(f"add-page gave {page['path']} no data connection")
     # A block of the reference may read a connection the page's own does not, such as the games
     # catalog. The page gets its own copy of each, and those fields bind to that instead.
-    known = set(common.get_connections(slug))
+    known_connections = set(common.get_connections(slug))
     elsewhere = {}
     for extra in page.get("connections", []):
         elsewhere[extra["from"]] = add_connection(slug, page_id, extra["provider_id"], extra["input"],
-                                                  known, page["path"])
-        known.add(elsewhere[extra["from"]])
+                                                  known_connections, page["path"])
+        known_connections.add(elsewhere[extra["from"]])
     reference = common.find_page(backup_structure, page["reference"])
     for index, (want, ref_block) in enumerate(zip(page["blocks"], reference["blocks"])):
         sb("create-block", "--slug", slug, "--page-id", page_id, "--module", want["module"], "--block-version", want["version"])
@@ -94,11 +96,11 @@ def create_scratch(page: dict, slug: str, landing_id: str, backup_structure: dic
         ref_fields = common.block_fields(ref_block)
         # A row's field the new block doesn't have would be written and never read. The block's
         # fields are its schema and the values it was created with.
-        known = set(schema) | set(current)
-        dead = sorted(dotted for dotted in overrides if known and dotted.split(".")[0] not in known)
+        block_fields = set(schema) | set(current)
+        dead = sorted(d for d in overrides if block_fields and d.split(".")[0] not in block_fields)
         if dead:
             raise common.CliError(f"{want['package']}@{want['version']} created today has no field "
-                                  f"{', '.join(dead)}; its fields are {', '.join(sorted(known))}")
+                                  f"{', '.join(dead)}; its fields are {', '.join(sorted(block_fields))}")
         for field, ref_value in ref_fields.items():
             bound = common.binding(ref_value)
             if bound and field not in schema:
@@ -117,7 +119,8 @@ def create_scratch(page: dict, slug: str, landing_id: str, backup_structure: dic
     sb("update-page-seo", "--slug", slug, "--page-id", page_id, "--canonical-url", page["canonical"])
 
 
-def preconditions(plan: dict, confirmation: str, backup_dir: Path, config: dict) -> tuple[dict, dict, dict, dict]:
+def preconditions(plan: dict, confirmation: str, backup_dir: Path, config: dict,
+                  render: bool = False) -> tuple[dict, dict, dict, dict]:
     """Every check that must pass before the first write. Raises with the reason; writes nothing."""
     if plan.get("plan_version") != PLAN_VERSION or not isinstance(plan.get("pages"), list):
         raise ValueError(f"this is not an xla-pages plan (plan_version {PLAN_VERSION}); render it again")
@@ -135,7 +138,7 @@ def preconditions(plan: dict, confirmation: str, backup_dir: Path, config: dict)
     common.check_target(structure, config, for_write=True)
     if common.site_fingerprint(structure, connections) != meta["fingerprint"]:
         raise ValueError("the site changed since the backup; back up, render and ask again")
-    lacking = cli_gate.missing(plan)
+    lacking = cli_gate.missing(plan, render)
     if lacking:
         raise ValueError("blocked_capability: the CLI lacks " + ", ".join(lacking))
     return structure, connections, backup_structure, backup_connections
@@ -143,16 +146,18 @@ def preconditions(plan: dict, confirmation: str, backup_dir: Path, config: dict)
 
 def apply(plan: dict, confirmation: str, backup_dir: Path, config: dict, render: bool = False) -> tuple[int, dict]:
     try:
-        structure, connections, backup_structure, backup_connections = preconditions(plan, confirmation, backup_dir, config)
+        structure, connections, backup_structure, backup_connections = preconditions(
+            plan, confirmation, backup_dir, config, render)
     except (ValueError, KeyError, common.CliError) as exc:
         return 1, {"status": "stopped", "writes": 0, "reason": str(exc)}
     slug, landing_id = config["site_slug"], str(structure["_id"])
     before = {common.page_route(page) for page in structure["pages"]}
     known_connections = set(connections)
     results: dict = {}
+    review: list = []
     report = {"status": "applied", "pages": results, "published": False,
               "note": "nothing was published; a person publishes the site",
-              **not_checked(plan, render)}
+              "seo_review": review, **not_checked(plan, render, render)}
     for page in plan["pages"]:
         try:
             if page["method"] == "scratch":
@@ -162,7 +167,7 @@ def apply(plan: dict, confirmation: str, backup_dir: Path, config: dict, render:
             structure, connections = common.read_site(slug)
             known_connections = set(connections)
             results[page["path"]] = verify_page(page, structure, connections, backup_structure,
-                                                backup_connections, render) or "pass"
+                                                backup_connections, render, review) or "pass"
         except (ValueError, KeyError, TypeError, common.CliError) as exc:
             results[page["path"]] = [f"stopped: {exc}"]
         if results[page["path"]] != "pass":

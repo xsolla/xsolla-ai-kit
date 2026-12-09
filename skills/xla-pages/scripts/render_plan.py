@@ -160,10 +160,15 @@ def plan_page(row: object, index: int, structure: dict, connections: dict, taken
     provider = None
     path_connection = connections.get(str((reference.get("path") or {}).get("connectionId"))) if dynamic else None
     wants_own = "mode" in row or "provider_input" in row or "provider_id" in row
-    if "provider_id" in row and row["provider_id"] not in common.ROW_PATHS_PROVIDERS:
+    named = row.get("provider_id")
+    # Only a value that passed every check is used below, so a malformed one cannot reach the
+    # provider lookups as, say, a list.
+    named_ok = isinstance(named, str) and named in common.ROW_PATHS_PROVIDERS
+    if "provider_id" in row and not named_ok:
+        kind = common.UGC_D_PROVIDERS.get(named) if isinstance(named, str) else None
         errors.append(f"{label}: provider_id must be one of {', '.join(sorted(common.ROW_PATHS_PROVIDERS))}; "
-                      f"{common.UGC_D_PROVIDERS.get(row['provider_id'], 'that provider')} is not a paths "
-                      "provider, and a page's data and catalog connections come from the server or the reference")
+                      f"{kind or 'that provider'} is not a paths provider, and a page's data and "
+                      "catalog connections come from the server or the reference")
     if not dynamic and (wants_own or method == "scratch" or "seo" in row):
         errors.append(f"{label}: mode, provider_id, provider_input, seo and method scratch apply to a dynamic reference only")
     elif dynamic and not path_connection:
@@ -177,15 +182,25 @@ def plan_page(row: object, index: int, structure: dict, connections: dict, taken
             if not isinstance(row["mode"], str) or not row["mode"].strip():
                 errors.append(f"{label}: mode must be a non-empty string")
             provider_input = {**provider_input, "mode": row["mode"]}
-        provider = {"id": row.get("provider_id", path_connection.get("dataProviderId")), "input": provider_input}
+        provider = {"id": named if named_ok else path_connection.get("dataProviderId"), "input": provider_input}
         project, mode = provider_input.get("publisherProjectId"), provider_input.get("mode")
-        if provider["id"] in common.CATALOG_PATHS_PROVIDERS and project and mode:
-            found = "ok" if errors else common.catalog_probe(str(project), str(mode))
+        known_provider = provider["id"] in common.CATALOG_PATHS_PROVIDERS
+        if known_provider and project:
+            # Without a mode the project half of the probe still runs, so a wrong project id is
+            # caught either way; only "this filter returns nothing" needs the mode.
+            found = "ok" if errors else common.catalog_probe(str(project), str(mode) if mode else None)
             if found == "empty_mode":
                 errors.append(f"{label}: the catalog returns no games for mode {mode}; the page would have no paths")
             elif found == "empty_project":
                 errors.append(f"{label}: the catalog has no games at all for publisherProjectId {project}; "
                               "check the project id in provider_input, not the mode")
+            elif not mode:
+                unchecked.append(f"{label}: the input has no mode, so the catalog was asked only whether "
+                                 f"publisherProjectId {project} has games at all, not whether this page "
+                                 "would have paths")
+        elif known_provider:
+            unchecked.append(f"{label}: the input {json.dumps(provider_input)} has no publisherProjectId, "
+                             "so not even the project could be checked against the catalog")
         else:
             unchecked.append(f"{label}: paths provider {provider['id']} with input {json.dumps(provider_input)} is not "
                              "checked; nothing shows it returns at least one path")
@@ -224,17 +239,16 @@ def plan_page(row: object, index: int, structure: dict, connections: dict, taken
     }, [], notes, unchecked
 
 
-def behind_releases(pages: list[dict]) -> tuple[list[str], list[str]]:
+def behind_releases(pages: list[dict], config: dict) -> tuple[list[str], list[str]]:
     """(blocks whose version is older than the registry's latest, what could not be checked).
 
     A warning, never a stop: the reference page is the Pages team's to update, and a copy must take
     the version that is on it. Nothing is written either way.
     """
     try:
-        latest = common.latest_versions()
+        latest = common.latest_versions(config)
     except common.CliError as exc:
-        return [], [f"the latest block versions were not read, so no plan can say a reference is "
-                    f"behind: {exc}"]
+        return [], [f"no plan can say whether a reference block is behind: {exc}"]
     behind, unknown = [], set()
     for page in pages:
         for block in page["blocks"]:
@@ -244,6 +258,11 @@ def behind_releases(pages: list[dict]) -> tuple[list[str], list[str]]:
                             "registry, so nothing shows whether it is behind")
             elif common.is_behind(block["version"], newest):
                 behind.append(f"{page['path']}: {block['package']} {block['version']} -> {newest}")
+            elif common.is_prerelease(block["version"]):
+                # Ahead of the latest release, so not behind, but it is still a version nobody
+                # published. Every page copied from this reference takes it.
+                unknown.add(f"{block['package']} on the reference is the prerelease "
+                            f"{block['version']}, which the registry does not publish as a release")
     return behind, sorted(unknown)
 
 
@@ -268,7 +287,7 @@ def render(batch: object, structure: dict, connections: dict, meta: dict, config
         return None, errors
     if common.is_published(structure):
         notes.append("the site is published: its next publication ships these draft changes")
-    behind, not_in_registry = behind_releases(pages)
+    behind, not_in_registry = behind_releases(pages, config)
     unchecked += not_in_registry
     if behind:
         notes.append("a reference page carries a block that is not the latest published version; a "

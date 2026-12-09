@@ -37,6 +37,7 @@ FLAGS = {
     "bind-block-field": ["--slug", "--block-id", "--connection-id", "--field", "--key"],
     "bind-page-seo": ["--slug", "--page-id", "--connection-id", "--field", "--key"],
     "get-page-seo": ["--slug", "--page-id"],
+    "get-rendered-block-html": ["--slug", "--page-id", "--locale"],
 }
 
 

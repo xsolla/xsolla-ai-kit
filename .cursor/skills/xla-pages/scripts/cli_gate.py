@@ -19,8 +19,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import xla_common as common  # noqa: E402
 
 
-def needed_commands(plan: dict) -> list[str]:
+def needed_commands(plan: dict, render: bool = False) -> list[str]:
     needed = {"update-page-seo", "get-page-seo"}  # get-page-seo reads every page back
+    if render:
+        # The plan does not know whether the run will use --render, so the gate is told instead.
+        needed.add("get-rendered-block-html")
     for page in plan.get("pages", []):
         if page["method"] == "scratch":
             needed |= {"add-page", "create-block", "bind-block-field", "update-block"}
@@ -37,10 +40,10 @@ def needed_commands(plan: dict) -> list[str]:
     return sorted(needed)
 
 
-def missing(plan: dict) -> list[str]:
+def missing(plan: dict, render: bool = False) -> list[str]:
     """What the CLI lacks for this plan, e.g. "duplicate-page" or "create-block --block-version"."""
     lacking = []
-    for command in needed_commands(plan):
+    for command in needed_commands(plan, render):
         text = common.execute_help(("shopbuilder", command))
         if not common.has_command(text, ("shopbuilder", command)):
             lacking.append(command)
@@ -60,23 +63,26 @@ def is_deprecated(help_text: str) -> bool:
     return False
 
 
-def deprecated(plan: dict) -> list[str]:
-    return [command for command in needed_commands(plan)
+def deprecated(plan: dict, render: bool = False) -> list[str]:
+    return [command for command in needed_commands(plan, render)
             if is_deprecated(common.execute_help(("shopbuilder", command)))]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plan", required=True, type=Path)
+    parser.add_argument("--render", action="store_true",
+                        help="also check the command the run needs when it is given --render")
     args = parser.parse_args()
     try:
         plan = common.load_json(args.plan, "plan")
-        lacking = missing(plan)
-        old = deprecated(plan)
+        lacking = missing(plan, args.render)
+        old = deprecated(plan, args.render)
     except (ValueError, KeyError) as exc:
         print(json.dumps({"ok": False, "error": str(exc)}, indent=2))
         return 1
-    print(json.dumps({"ok": not lacking, "needs": needed_commands(plan), "missing": lacking, "deprecated": old}, indent=2))
+    print(json.dumps({"ok": not lacking, "needs": needed_commands(plan, args.render),
+                      "missing": lacking, "deprecated": old}, indent=2))
     return 0 if not lacking else 1
 
 

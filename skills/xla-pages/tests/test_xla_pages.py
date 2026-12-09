@@ -88,6 +88,10 @@ class PlanTests(Base):
             (row(reference=STATIC, path="/payment/acme", method="scratch"), "dynamic reference only"),
             (row(seo={"title": "title"}), "applies to method scratch"),
             (row(method="clone"), "method must be one of"),
+            (row(provider_id=["ugc-d-paths-games-provider-v2"]), "provider_id must be one of"),
+            (row(provider_id="ugc-d-data-game-provider-v2"), "data is not a paths provider"),
+            (row(provider_input={"publisherProjectId": harness.EMPTY_PROJECT}),
+             "the catalog has no games at all"),  # no mode: the project half of the probe still runs
         ]
         for bad, expected in cases:
             with self.subTest(expected=expected):
@@ -137,9 +141,9 @@ class PlanTests(Base):
         self.assertEqual(["/payment/acme/:slug: @xla-pages/hero 1.0.7 -> 1.1.0"], plan["behind"])
         self.assertIn("update the reference in the Editor first", " | ".join(plan["notes"]))
 
-        def up_to_date() -> list:  # the positive control: every reference block is the latest
+        def up_to_date(url: str) -> list:  # the positive control: every reference block is the latest
             return [{**block, "version": "1.0.7" if block["id"] == "_xla-pages_hero" else block["version"]}
-                    for block in harness.registry_blocks()]
+                    for block in harness.registry_blocks(url)]
 
         self.cli = stand_in_cli.StandInCli()
         with harness.patched(self.cli, up_to_date):
@@ -151,7 +155,30 @@ class PlanTests(Base):
         with harness.patched(self.cli, harness.unreachable_registry):
             code, plan, _ = harness.prepare(self.dir, [row()])
         self.assertEqual((0, []), (code, plan["behind"]))
-        self.assertIn("the latest block versions were not read", " | ".join(plan["unchecked"]))
+        self.assertIn("no plan can say whether a reference block is behind: the custom-block "
+                      "registry did not answer", " | ".join(plan["unchecked"]))
+
+    def test_without_a_configured_registry_the_behind_warning_is_skipped_and_said_so(self) -> None:
+        code, plan, _ = harness.prepare(self.dir, [row()], blocks_registry_url=None)
+        self.assertEqual((0, []), (code, plan["behind"]))
+        self.assertIn("no custom-block registry is configured", " | ".join(plan["unchecked"]))
+
+    def test_a_reference_block_on_a_prerelease_is_named_even_when_it_is_ahead(self) -> None:
+        reference = self.cli.page(DYNAMIC)
+        reference["blocks"][0]["values"]["version"] = "1.2.0-beta.1"  # ahead of the latest release
+        code, plan, _ = harness.prepare(self.dir, [row()])
+        self.assertEqual((0, []), (code, plan["behind"]))  # not behind, so no stop and no arrow
+        self.assertIn("@xla-pages/hero on the reference is the prerelease 1.2.0-beta.1",
+                      " | ".join(plan["unchecked"]))
+    def test_an_override_is_refused_when_the_reference_has_two_blocks_of_that_package(self) -> None:
+        reference = self.cli.page(DYNAMIC)
+        self.cli._attach(reference, self.cli._block("_xla-pages_hero", "1.0.7", {"title": "A second hero"}))
+        code, output, _ = harness.prepare(self.dir, [OWN])
+        self.assertEqual(1, code)
+        self.assertIn("has 2 @xla-pages/hero blocks; an override needs exactly one", " | ".join(output["errors"]))
+        code, plan, _ = harness.prepare(self.dir, [row()])  # without an override the page can still be copied
+        self.assertEqual(0, code, plan)
+        self.assertEqual([], self.cli.writes())
 
     def test_two_rows_cannot_take_one_path_and_the_site_has_a_page_limit(self) -> None:
         code, output, _ = harness.prepare(self.dir, [row(), row()])
@@ -237,6 +264,32 @@ class ApplyTests(Base):
                       " | ".join(output["errors"]))
         self.assertEqual([], self.cli.writes())
 
+    def test_an_input_without_a_mode_says_which_half_of_the_catalog_probe_ran(self) -> None:
+        # The positive control for the refused row above: a project that does have games plans.
+        code, plan, _ = harness.prepare(self.dir, [row(provider_input={"publisherProjectId": "2002"})])
+        self.assertEqual(0, code, plan)
+        self.assertIn("the input has no mode, so the catalog was asked only whether "
+                      "publisherProjectId 2002 has games at all", " | ".join(plan["unchecked"]))
+        code, plan, _ = harness.prepare(self.dir, [row(provider_input={"mode": "buy"})])
+        self.assertEqual(0, code, plan)
+        self.assertIn("has no publisherProjectId, so not even the project could be checked",
+                      " | ".join(plan["unchecked"]))
+
+    def test_the_gate_checks_the_render_command_only_when_it_is_asked_to(self) -> None:
+        _, _, paths = harness.prepare(self.dir, [row()])
+        self.cli.flags.pop("get-rendered-block-html")
+        code, gate = harness.run(harness.cli_gate, "--plan", str(paths["plan"]))
+        self.assertEqual((0, []), (code, gate["missing"]))  # a run without --render does not need it
+        code, gate = harness.run(harness.cli_gate, "--plan", str(paths["plan"]), "--render")
+        self.assertEqual((1, ["get-rendered-block-html"]), (code, gate["missing"]))
+
+    def test_a_cli_without_the_render_command_is_not_reported_as_a_page_problem(self) -> None:
+        _, paths = self.applied([STATIC_ROW])
+        self.cli.flags.pop("get-rendered-block-html")
+        code, output = self.verified(paths, "--render")
+        self.assertEqual((0, "pass"), (code, output["pages"]["/payment/acme"]))
+        self.assertIn("the CLI has no get-rendered-block-html", " | ".join(output["render_skipped"]))
+
     def test_a_row_can_name_the_paths_provider(self) -> None:
         named = row(path="/payment/named/:slug", provider_id="ugc-d-paths-games-provider-v2")
         code, plan, _ = harness.prepare(self.dir, [named])
@@ -297,6 +350,11 @@ class ApplyTests(Base):
                 self.assertIn(expected, report["reason"])
                 self.assertEqual([], self.cli.writes())
 
+    def test_ids_the_cli_reports_as_strings_match_the_numbers_in_the_config(self) -> None:
+        self.cli.context = {"merchant_id": str(stand_in_cli.MERCHANT), "project_id": str(stand_in_cli.PROJECT)}
+        report, _ = self.applied([row()])
+        self.assertEqual({"/payment/acme/:slug": "pass"}, report["pages"])
+
     def test_a_published_site_is_written_only_when_the_config_names_it(self) -> None:
         self.cli.site["metadata"]["publishedAt"] = "2026-11-20T00:00:00Z"
         code, plan, paths = harness.prepare(self.dir, [row()], write_to_published_site=True)
@@ -326,22 +384,22 @@ class ApplyTests(Base):
         self.assertIn("title is 'A typed title', not bound to title", problems)
         self.assertIn("the canonical URL is 'https://x.la/payment/klarna/:slug'", problems)
 
-    def test_a_duplicate_keeps_the_reference_seo_and_a_change_to_it_is_reported(self) -> None:
-        _, paths = self.applied([OWN])
+    def test_a_duplicate_seo_is_reported_for_review_and_never_fails_the_page(self) -> None:
+        report, paths = self.applied([OWN])
         new, ref = self.cli.page("/payment/acme/:slug"), self.cli.page(DYNAMIC)
         # The copy's SEO binding follows the copy: a different connection, the same output. Like the
         # copy's blocks, it stays on the connection it was cloned with, which reads the same data.
         self.assertNotEqual(ref["seo"]["texts"]["title"]["en-US"], new["seo"]["texts"]["title"]["en-US"])
         self.assertTrue(new["seo"]["texts"]["title"]["en-US"].endswith(":title"))
+        self.assertIn("the SEO is unchanged from /payment/paysafecard/:slug",
+                      " | ".join(report["seo_review"]))
+
+        # A person corrects it in the Editor: the page is now right, so the check must still pass.
+        new["seo"]["texts"]["description"]["en-US"] = "Pay with Acme"
         code, output = self.verified(paths)
         self.assertEqual((0, "pass"), (code, output["pages"]["/payment/acme/:slug"]))
-
-        new["seo"]["texts"]["description"]["en-US"] = "A typed description"
-        code, output = self.verified(paths)
-        self.assertEqual(1, code)
-        self.assertIn("seo description differs from the reference in 1 of 2 locales: en-US is "
-                      "('text', 'A typed description'), not ('text', 'Prepaid games')",
-                      " | ".join(output["pages"]["/payment/acme/:slug"]))
+        self.assertIn("the SEO already differs from the reference's — description differs from the "
+                      "reference in 1 of 2 locales", " | ".join(output["seo_review"]))
 
     def test_a_scratch_seo_binding_is_read_back_and_an_unreadable_field_is_named(self) -> None:
         both = SCRATCH | {"seo": {"title": "title", "openGraphTitle": "title"}}

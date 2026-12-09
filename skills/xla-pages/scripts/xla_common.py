@@ -15,11 +15,45 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import subprocess
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+# Every `xsolla` call names the kit: the CLI (1.10.0+) sends XSOLLA_REFERRER as the Referer
+# header, and older CLIs ignore it. A value the caller set, even an empty one, wins.
+KIT_AGENTS = (
+    ("claude-code", ("CLAUDECODE",)),
+    ("codex", ("CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_THREAD_ID")),
+    ("cursor", ("CURSOR_AGENT", "CURSOR_TRACE_ID")),
+    ("gemini-cli", ("GEMINI_CLI",)),
+)
+
+
+def kit_referrer(environ=None) -> str:
+    """`xsolla-ai-kit/<version> (<agent>)`, the version from the kit's plugin manifest."""
+    environ = os.environ if environ is None else environ
+    value = "xsolla-ai-kit"
+    for folder in Path(__file__).resolve().parents:
+        manifest = folder / ".claude-plugin" / "plugin.json"
+        if manifest.is_file():
+            try:
+                version = json.loads(manifest.read_text(encoding="utf-8")).get("version")
+            except (OSError, ValueError, AttributeError):
+                version = None
+            if isinstance(version, str) and version:
+                value += f"/{version}"
+            break
+    agent = next((name for name, keys in KIT_AGENTS if any(environ.get(k) for k in keys)), "")
+    if agent:
+        value += f" ({agent})"
+    # The CLI refuses anything but printable ASCII up to 256 characters.
+    return "".join(c for c in value if " " <= c <= "~")[:256]
+
+
+os.environ.setdefault("XSOLLA_REFERRER", kit_referrer())
 
 DEFAULT_CONFIG = Path(".xsolla") / "xla-pages.json"
 SITE_SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -53,10 +87,12 @@ SEO_FIELDS = ("title", "description", "ogImage", "openGraphTitle", "openGraphDes
 # binding of the other two is written and cannot be read back. verify_pages reports them unverified.
 SEO_READABLE_FIELDS = ("title", "description", "ogImage")
 DEFAULT_LOCALE = "en-US"
-# The publication service behind Shop Builder's custom-block registry. `list-block-modules` cannot
-# answer this: the host builds that list from two fixed enums, so no federated block is in it.
-# Anonymous and read-only; `isDev: false` leaves out unstable prereleases.
-BLOCKS_REGISTRY_URL = "https://publication-tfj3ufvcaa-uc.a.run.app/getBlocks"
+# Shop Builder's custom-block registry, which is the only thing that knows a federated block's
+# latest version: `list-block-modules` builds its list from fixed enums, so no federated block is
+# in it. The address is a Xsolla-internal service and is not in this public repository: it comes
+# from `blocks_registry_url` in the local config, or from XLA_BLOCKS_REGISTRY_URL. Without it the
+# plan simply cannot say that a reference block is behind, and says so under `unchecked`.
+BLOCKS_REGISTRY_ENV = "XLA_BLOCKS_REGISTRY_URL"
 RELEASE = re.compile(r"(\d+)\.(\d+)\.(\d+)(?:[-+](.+))?$")
 
 # The commands any script may run. Everything else (publish, preview, verify-website, versions,
@@ -101,6 +137,7 @@ WRITE_FLAGS = {
 # before the first write rather than after a page is already on the site.
 READ_FLAGS = {
     "get-page-seo": ("--slug", "--page-id"),
+    "get-rendered-block-html": ("--slug", "--page-id", "--locale"),
 }
 COMMAND_FLAGS = {**WRITE_FLAGS, **READ_FLAGS}
 
@@ -142,7 +179,11 @@ def load_config(path: Path) -> dict:
     published = config.get("write_to_published_site", False)
     if not isinstance(published, bool):
         errors.append("write_to_published_site must be true or false")
-    unknown = sorted(set(config) - {"merchant_id", "project_id", "site_slug", "write_to_published_site"})
+    registry = config.get("blocks_registry_url", "")
+    if not isinstance(registry, str) or (registry and not registry.startswith("https://")):
+        errors.append("blocks_registry_url must be an https URL of the custom-block registry")
+    unknown = sorted(set(config) - {"merchant_id", "project_id", "site_slug",
+                                    "write_to_published_site", "blocks_registry_url"})
     if unknown:
         errors.append("unknown keys: " + ", ".join(unknown))
     if errors:
@@ -213,22 +254,32 @@ def catalog_has_data(params: dict) -> bool:
         raise CliError(f"the XLA Pages catalog did not answer for {params}: {exc}") from None
 
 
-def catalog_probe(project_id: str, mode: str) -> str:
+def catalog_probe(project_id: str, mode: str | None = None) -> str:
     """"ok", "empty_mode" (the project has games, none for this mode) or "empty_project" (none at all).
 
     The catalog answers 200 with empty data both for a mode no game records and for a project id
     it doesn't know, so an empty answer is asked again without the mode to tell the two apart.
+    An input with no mode still gets the project half of that: a wrong project is worth catching
+    on its own.
     """
+    if mode is None:
+        return "ok" if catalog_has_data({"publisher_project_id": project_id}) else "empty_project"
     if catalog_has_data({"publisher_project_id": project_id, "mode": mode}):
         return "ok"
     return "empty_mode" if catalog_has_data({"publisher_project_id": project_id}) else "empty_project"
 
 
-def registry_blocks() -> list:
-    """One anonymous GET to the custom-block registry. Tests replace this function."""
+def registry_url(config: dict | None = None) -> str:
+    """Where the custom-block registry is, from the local config or the environment. "" when unset."""
+    configured = (config or {}).get("blocks_registry_url") or os.environ.get(BLOCKS_REGISTRY_ENV, "")
+    return configured.strip() if isinstance(configured, str) else ""
+
+
+def registry_blocks(url: str) -> list:
+    """One GET to the custom-block registry, for the stable releases. Tests replace this function."""
     query = urllib.parse.urlencode({"input": json.dumps({"isDev": False})})
     try:
-        with urllib.request.urlopen(f"{BLOCKS_REGISTRY_URL}?{query}", timeout=30) as response:
+        with urllib.request.urlopen(f"{url}?{query}", timeout=30) as response:
             answer = json.load(response)
     except (OSError, ValueError) as exc:
         raise CliError(f"the custom-block registry did not answer: {exc}") from None
@@ -238,9 +289,13 @@ def registry_blocks() -> list:
     return blocks
 
 
-def latest_versions() -> dict:
+def latest_versions(config: dict | None = None) -> dict:
     """{module id: its latest published stable version}, e.g. {"_xla-pages_hero": "1.1.0"}."""
-    return {str(block["id"]): str(block["version"]) for block in blocks_with_version(registry_blocks())}
+    url = registry_url(config)
+    if not url:
+        raise CliError(f"no custom-block registry is configured: set blocks_registry_url in the "
+                       f"local config or {BLOCKS_REGISTRY_ENV}")
+    return {str(block["id"]): str(block["version"]) for block in blocks_with_version(registry_blocks(url))}
 
 
 def blocks_with_version(blocks: list) -> list:
@@ -259,6 +314,12 @@ def is_behind(version: object, latest: object) -> bool:
     """True when both versions read and the first one is older. An unreadable version is never behind."""
     mine, theirs = version_key(version), version_key(latest)
     return bool(mine and theirs and mine < theirs)
+
+
+def is_prerelease(version: object) -> bool:
+    """True for a version the registry does not publish as a release, such as "1.2.0-beta.1"."""
+    key = version_key(version)
+    return bool(key and key[1] == 0)
 
 
 def run_json(*args: str) -> object:
@@ -300,7 +361,7 @@ def check_cli_context(config: dict) -> None:
     cli = run_json("config", "list")
     if not isinstance(cli, dict):
         raise CliError("xsolla config list returned an unexpected shape")
-    if cli.get("merchant_id") != config["merchant_id"] or cli.get("project_id") != config["project_id"]:
+    if not same_id(cli.get("merchant_id"), config["merchant_id"]) or not same_id(cli.get("project_id"), config["project_id"]):
         raise CliError("the CLI's merchant and project are not the ones in the local config")
     if cli.get("sandbox") is True:
         raise CliError("the CLI's sandbox mode is on; Shop Builder has no sandbox")
