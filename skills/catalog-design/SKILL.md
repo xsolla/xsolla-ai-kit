@@ -43,9 +43,8 @@ configuration (→ `headless-checkout-integration`), webhook handler code (→ `
 ## Prerequisites
 
 ```bash
-export XSOLLA_MERCHANT_ID=<your merchant ID>
-export XSOLLA_PROJECT_ID=<your project ID>
-export XSOLLA_PROJECT_API_KEY=<your API key>
+# From the project's .env (merchant-setup). Never type the key into a command or the chat.
+source .env   # XSOLLA_MERCHANT_ID, XSOLLA_PROJECT_ID, XSOLLA_PROJECT_API_KEY
 ```
 
 - An Xsolla project (run `merchant-setup` first — it sets up these variables).

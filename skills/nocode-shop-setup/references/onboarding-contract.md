@@ -73,7 +73,7 @@ verified stays out of `completed`. A step that is under way has no `status` key 
 |---|---|---|---|
 | `intake` | `nocode-shop-setup` | Every required intake value is in the ledger, or was given in the conversation when there is no project directory | The ledger, or the conversation |
 | `plan` | `nocode-shop-setup` | The shop is created on Xsolla's side (the user said so, or no repo with storefront code and the agent said so), and `site_kind` is `shop` or `portal` | The ledger when it exists; otherwise the conversation |
-| `merchant` | `merchant-setup` | Merchant id, project id, and project key are available in `.env` for a coded shop or in the signed-in Xsolla CLI for Shop Builder, and the project answers an authenticated read. If neither secure store is available, stop with the credential blocker | The same read |
+| `merchant` | `merchant-setup` | Merchant id, project id, and project key are available in `.env` for a coded shop or in the signed-in Xsolla CLI for Shop Builder, and the project answers an authenticated read. If neither secure store is available, stop with the credential blocker and the next steps `merchant-setup` lists for the user | The same read |
 | `catalog` | `catalog-design` | Every catalog group the site uses reads back from the project | Read each group |
 | `login` | `login-setup` | `XSOLLA_LOGIN_PROJECT_ID` is set, or on the Shop Builder path the Login project ID is in the ledger or the conversation, and the Login project reads back | Read the Login project |
 | `storefront` | the storefront skill | Its read-back matches the confirmed plan | The same read-back |
