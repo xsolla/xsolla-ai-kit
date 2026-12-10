@@ -81,6 +81,11 @@ tail as above, with a status that opens the game last.
 - **Two project ids.** The row's own `project_id` is the publisher project that owns it, the one
   in the local config. `extra_data.project_id` is the game's Store project, where its SKU and its
   payment methods live. They are different numbers.
+- **No project scoping on the server.** One token reads and writes every project's games, and
+  the Integration lists have no project filter. The scripts pick games by the list row's
+  `project_id`, then check the project on the game's own record before every write, and stop
+  if it is another project's. A PUT also carries `project_id`, so a PUT sent to another
+  project's game would move it. Server-side scoping has been requested from the API owners.
 - **PUT replaces.** `slug`, `status` and `project_id` are required on every PUT. `attributes`
   and `extra_data` are left alone when they are left out and replaced whole when they are sent.
   `payment_methods` and `role` have routes that change that one key; `provider`, `storefront`,
