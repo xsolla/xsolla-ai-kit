@@ -43,8 +43,10 @@ configuration (→ `headless-checkout-integration`), webhook handler code (→ `
 ## Prerequisites
 
 ```bash
-# From the project's .env (merchant-setup). Never type the key into a command or the chat.
-source .env   # XSOLLA_MERCHANT_ID, XSOLLA_PROJECT_ID, XSOLLA_PROJECT_API_KEY
+# The values are in the project's .env (merchant-setup). Start each command that calls
+# the API with this line: a later command does not see what an earlier one loaded.
+# Never type the key into a command or the chat.
+set -a; source .env; set +a   # XSOLLA_MERCHANT_ID, XSOLLA_PROJECT_ID, XSOLLA_PROJECT_API_KEY
 ```
 
 - An Xsolla project (run `merchant-setup` first — it sets up these variables).
