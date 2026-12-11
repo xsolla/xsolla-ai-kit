@@ -94,10 +94,10 @@ XSOLLA_PROJECT_API_KEY=<your API key>
 |-------|--------|-------|---------|
 | `shop-setup` | Coded shop — the user writes and deploys | @y.klochikhin | Done    |
 | `nocode-shop-setup` | Shop Builder entry — store or game home | @a.pyanzin | Draft   |
-| `description-to-shop` | Description → Shop Builder shop brief | @k.shah | Draft   |
-| `shop-builder-assembly` | Shop Builder site assembly | @k.shah | Draft   |
+| `description-to-shop` | Description → Shop Builder shop brief | @a.pyanzin | Draft   |
+| `shop-builder-assembly` | Shop Builder site assembly | @a.pyanzin | Draft   |
 | `game-web-portal` | Game Web Portal — PC game home + shop | @a.pyanzin | Draft   |
-| `shopbuilder-translate` | Shop Builder page copy | @s.hossain | Draft   |
+| `shopbuilder-translate` | Shop Builder page copy | @a.pyanzin | Draft   |
 | `xla-pages` | XLA Pages on x.la — game and payment provider pages | @a.pyanzin | Draft   |
 | `merchant-setup` | Merchant and Project setup  | @y.klochikhin | Done    |
 | `catalog-design` | Items, pricing, virtual currency, bundles | @p.sanachev | Planned |
