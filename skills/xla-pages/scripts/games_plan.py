@@ -290,6 +290,10 @@ def render(batch: object, config: dict) -> tuple[dict | None, list[str], dict]:
             errors.append(f"{row['slug']}: the slug belongs to a game of another project; slugs are unique across all projects")
             continue
         state = api.read_game(str(found["id"]), tags="genres" in row, media="media" in row) if found else None
+        if state is not None and state["project_id"] != project:
+            errors.append(f"{row['slug']}: the list row says project {project} but the game's record says "
+                          f"{state['project_id']}; nothing will be planned for it")
+            continue
         entry, row_errors, row_notes = plan_game(row, state)
         errors += row_errors
         notes += row_notes

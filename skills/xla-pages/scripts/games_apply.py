@@ -58,9 +58,9 @@ def apply_game(entry: dict, state: dict | None, plan: dict, write: Writer) -> st
         game_id = str(((answer or {}).get("data") or {}).get("id") or "")
         if not game_id:
             raise api.ApiError("POST /integration/games did not return the new game's id")
-        state = api.read_game(game_id, **entry["reads"])
+        state = api.own_game(api.read_game(game_id, **entry["reads"]), project)
     else:
-        game_id = state["id"]
+        game_id = api.own_game(state, project)["id"]
         if goal is not None and state["status"] != goal and not api.is_visible(goal):
             put_game(write, game_id, slug, goal, project)  # going hidden comes first
             state = {**state, "status": goal}

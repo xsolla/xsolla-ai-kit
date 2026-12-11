@@ -99,7 +99,7 @@ def read_planned(plan: dict) -> dict:
     for entry in plan["games"]:
         found = rows.get(entry["slug"])
         mine = found and str(found.get("project_id")) == plan["project_id"]
-        states[entry["slug"]] = api.read_game(str(found["id"]), **entry["reads"]) if mine else None
+        states[entry["slug"]] = api.own_game(api.read_game(str(found["id"]), **entry["reads"]), plan["project_id"]) if mine else None
     return states
 
 

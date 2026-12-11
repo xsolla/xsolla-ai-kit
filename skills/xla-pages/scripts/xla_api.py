@@ -242,6 +242,20 @@ def list_games() -> list[dict]:
     return listing("/integration/games")
 
 
+def own_game(state: dict, project_id: str) -> dict:
+    """Refuse a game whose stored record belongs to another project.
+
+    The API doesn't scope by project: one token reads and writes every project's games, and the
+    lists carry no project filter. The scripts pick their games by the list row's `project_id`,
+    so a bug in that pick would land on another project's game. This check reads the project from
+    the game's own record, and every caller runs it before it writes to the game.
+    """
+    if state.get("project_id") != str(project_id):
+        raise ApiError(f"game {state.get('id')} ({state.get('slug')}) belongs to project {state.get('project_id')}, "
+                       f"not {project_id}; nothing was written to it")
+    return state
+
+
 def read_game(game_id: str, tags: bool = False, media: bool = False) -> dict:
     """One game as stored: status, attributes, extra_data and, when asked for, its genres and media."""
     answer = call("GET", f"/integration/games/{seg(game_id)}")

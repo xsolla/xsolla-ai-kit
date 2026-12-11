@@ -327,6 +327,54 @@ class ApplyTests(Base):
                          (plan["games"][0]["action"], plan["games"][0]["changes"]))
 
 
+class ProjectGuardTests(Base):
+    """The API doesn't scope by project, so a list row that names the wrong game must not lead to a write."""
+
+    def mislabel(self, slug: str, game_slug: str) -> None:
+        """Make the list say `slug` is this project's game while its row points at `game_slug`'s record."""
+        real = api.list_games
+
+        def rows() -> list[dict]:
+            listed = [dict(row) for row in real()]
+            target = next(row for row in listed if row["slug"] == game_slug)
+            listed = [row for row in listed if row["slug"] != slug]
+            listed.append({**target, "slug": slug, "project_id": stand_in_api.PROJECT})
+            return listed
+
+        patcher = mock.patch.object(api, "list_games", rows)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_the_plan_refuses_a_game_whose_record_is_another_projects(self) -> None:
+        self.mislabel("foreign-game", "foreign-game")
+        code, output = self.plan([{"slug": "foreign-game", "attributes": {"title": "Mine now"}}])
+        self.assertEqual(1, code, output)
+        self.assertIn(f"the game's record says {stand_in_api.OTHER_PROJECT}", " | ".join(output["errors"]))
+        self.assertEqual([], self.server.writes())
+
+    def test_apply_and_verify_stop_before_writing_to_another_projects_game(self) -> None:
+        code, plan = self.plan([{"slug": "acme-quest", "attributes": {"developer": "Acme"}}])
+        self.assertEqual(0, code, plan)
+        self.mislabel("acme-quest", "foreign-game")
+        code, report = self.apply(plan["confirmation_id"])
+        self.assertEqual((1, "stopped", 0), (code, report["status"], report["writes"]))
+        self.assertIn(f"belongs to project {stand_in_api.OTHER_PROJECT}", report["reason"])
+        code, report = run(games_verify, "--plan", str(self.plan_path), "--config", str(self.config))
+        self.assertEqual((1, "stopped"), (code, report["status"]))
+        self.assertEqual([], self.server.writes())
+        self.assertEqual("Foreign", self.server.plain("foreign-game").get("title"))
+
+    def test_an_update_refuses_a_state_from_another_project(self) -> None:
+        state = api.read_game(self.server.game("foreign-game")["id"])
+        entry = {"slug": "foreign-game", "target": {"status": None, "attributes": {"title": "Mine now"}, "extra_data": {},
+                 "payment_methods": None, "role": None, "genres": [], "media": []}, "reads": {}}
+        writer = games_apply.Writer()
+        with self.assertRaisesRegex(api.ApiError, "nothing was written"):
+            games_apply.apply_game(entry, state, {"project_id": stand_in_api.PROJECT, "merchant_id": stand_in_api.MERCHANT}, writer)
+        self.assertEqual(0, writer.count)
+        self.assertEqual([], self.server.writes())
+
+
 class VerifyAndClientTests(Base):
     def test_verify_passes_after_an_apply_and_names_a_later_change(self) -> None:
         code, plan = self.plan([{**NEW, "status": "released"}])
