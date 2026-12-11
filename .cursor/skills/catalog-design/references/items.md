@@ -1,12 +1,12 @@
 # In-game items: virtual items, virtual currency, packages, bundles
 
 Admin-side catalog setup for the **in-game items archetype** (typical for mobile/F2P games).
-All endpoints verified via the official Xsolla MCP (`search_xsolla_sources`) on 2026-06-11.
+All endpoints verified via the Xsolla Docs MCP (`search_xsolla_knowledge_sources`) on 2026-06-11.
 
 Admin calls authenticate via basic access authentication (`merchant_id:api_key`). They are
 **not** for storefronts — see [catalog-client.md](catalog-client.md) for user-facing calls.
 Admin base URL: `https://store.xsolla.com/api/v2/project/{project_id}/admin/…` (exact
-paths and request schemas — verify via the Xsolla MCP before calling).
+paths and request schemas — verify via the Xsolla Docs MCP before calling).
 
 ## Item types
 

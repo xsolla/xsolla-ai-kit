@@ -61,13 +61,18 @@ Get-Content .env | ForEach-Object { if ($_ -match '^\s*(?:export\s+)?([A-Za-z_]\
   virtual currency, packs, items, a bundle and groups whose SKUs or IDs start with `demo`.
   List the catalog first; if demo entries exist, ask whether to keep, hide or replace them
   before adding anything.
-- **Xsolla MCP (strongly recommended).** Connect the official Xsolla MCP server
-  (<https://developers.xsolla.com/get-started/ai-assistants/>). Before calling any
-  Admin API, verify the current request schema with the `search_xsolla_sources` tool —
-  this skill links the right operations, but field-level schemas must come from live
-  docs, not from this file. If the MCP is unavailable, fetch the linked
-  developers.xsolla.com pages, and say in your reply that the schemas came from the
-  docs pages, not the MCP.
+- **[Xsolla Docs MCP](https://developers.xsolla.com/get-started/ai-assistants/#mcp)
+  (strongly recommended).** Connect the official documentation server. Before calling
+  any Admin API, verify the current request schema with the
+  `search_xsolla_knowledge_sources` tool — this skill links the right operations, but
+  field-level schemas must come from live docs, not from this file. If the Xsolla Docs
+  MCP is unavailable, fetch the linked developers.xsolla.com pages, and say in your
+  reply that the schemas came from the docs pages, not the Xsolla Docs MCP.
+
+If the Xsolla API MCP is connected, prefer it for in-game item reads and creates in
+step 1; use REST as documented for key upload, and whenever it lacks an operation or
+rejects a call. It signs in with Xsolla Login (OAuth), so no API key is needed; never
+paste a key into chat or a committed config.
 
 ## Steps
 
@@ -77,7 +82,7 @@ Get-Content .env | ForEach-Object { if ($_ -match '^\s*(?:export\s+)?([A-Za-z_]\
    **game sales via keys** — a key package per platform → upload keys, see
    `references/game-keys.md`. Admin calls use basic auth
    (`XSOLLA_MERCHANT_ID:XSOLLA_PROJECT_API_KEY`); verify each request body via the
-   Xsolla MCP first.
+   Xsolla Docs MCP first.
 
 2. **Propose a complete shop, not a price list.** For in-game items, propose by default
    what gives players reasons to buy and to return: bundles and a starter pack, a
@@ -151,7 +156,7 @@ boosters, and a starter bundle."
 
 Live run on sandbox project `173042` (2026-06-11): the agent discovered and applied
 this skill (+ `webhooks-impl` for confirmation context), verified schemas via the Xsolla
-MCP as mandated, and executed the real flow — created 3 groups, virtual currency, a
+Docs MCP as mandated, and executed the real flow — created 3 groups, virtual currency, a
 consumable booster priced in VC, 2 VC packages, and a per-user-limited starter bundle
 (all `201`); read everything back via typed client Catalog calls without `country`
 (IP-resolved USD prices, `200`); created a server-side sandbox order + payment token

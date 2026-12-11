@@ -3,7 +3,7 @@
 A shop with a few products and nothing else gives players no reason to come back. Propose
 these mechanics by default; the developer shouldn't have to know them and ask for each one.
 Verified against the Xsolla docs and the `xsolla liveops` and `xsolla catalog` commands of
-CLI 1.9.4 on 2026-10-27. Verify each request body via the Xsolla MCP before calling, as for
+CLI 1.9.4 on 2026-10-27. Verify each request body via the Xsolla Docs MCP before calling, as for
 the rest of this skill.
 
 ## What to offer
