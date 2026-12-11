@@ -24,30 +24,52 @@ scripts set it themselves.
 
 ## Step 0: Check for Existing Credentials
 
-**Before anything else**, check for a `.env` file in the project root:
+**Before anything else**, check whether the project root has a `.env` file. If
+there is none, continue with the steps below.
+
+If there is one, do not open it with a file tool and do not print it: it may hold
+the project API key, and whatever you read lands in the conversation.
+
+The merchant and project IDs are not secrets. Print only their lines. A line that
+starts with `#` is a comment, not a value:
 
 ```bash
-# Check if .env exists and contains Xsolla variables
-cat .env 2>/dev/null | grep -E "XSOLLA_MERCHANT_ID|XSOLLA_PROJECT_ID|XSOLLA_PROJECT_API_KEY"
+grep -E 'XSOLLA_(MERCHANT_ID|PROJECT_ID)=' .env
 ```
 
-**If all three variables are present and non-empty** — credentials are already configured. Report them to the user (show names and values, except mask the API key as `****`) and proceed directly with the integration. Skip all steps below.
+In PowerShell: `Select-String -Path .env -Pattern 'XSOLLA_(MERCHANT_ID|PROJECT_ID)='`.
 
-```
-✅ Found in .env:
-   XSOLLA_MERCHANT_ID=887981
-   XSOLLA_PROJECT_ID=308077
-   XSOLLA_PROJECT_API_KEY=****  (set)
-```
+Do not check the key yourself. Ask the user whether `.env` has a value for
+`XSOLLA_PROJECT_API_KEY`. If both IDs are there and the user says the key is too,
+continue with the integration.
 
-**If the file is missing or any variable is absent** — walk the user through the steps below.
+If anything is absent, continue with the steps below.
+Do not ask the user to paste the project API key into chat: the user adds
+`XSOLLA_PROJECT_API_KEY` to `.env` themselves
+([Step 5](#step-5-write-credentials-to-env)).
+
+If the user pastes a key or token into the chat anyway, do not use it and do not
+repeat it. Tell them to treat it as exposed and to replace it in Publisher Account.
+The new one goes into `.env` or the signed-in CLI, not into the chat.
 
 **Where the key lives:**
 
-- A shop the user codes (`shop-setup`) has a project directory. Write the merchant id, project id, and project API key to `.env` ([Step 5](#step-5-write-credentials-to-env)). That file is for the application.
-- A shop on Xsolla's side with no project directory (`nocode-shop-setup`) has nowhere to put `.env`. Do not create one. Ask the user to generate a **separate** project API key for this chat, paste it here, and **delete that key** in Publisher Account when setup is finished. Do not reuse the key a live project already uses. Hold it in the conversation for the calls, and do not write it to a file.
-- Pasting a key into chat is a stopgap. The durable replacement is an Xsolla MCP that acts as the signed-in user. It is not available for these calls yet. When the agent can run the Xsolla CLI, Shop Builder calls use `xsolla auth login` instead of a pasted project key. Never ask the user to paste a session token.
-- When `xsolla auth login` reports that it created a Store API key for the project and saved it to the keychain, CLI commands use that key. Don't ask the user for a key and don't copy it into `.env` or the chat. Check it with one read-only catalog command for this project. If that read returns 401, `auth login` made no key for this project (seen after switching projects). Create one project key with `xsolla publisher create-api-key` (confirm it with `xsolla publisher --help`): the CLI saves it to the keychain and uses it. Then continue. Don't put it in `.env` for the CLI: the CLI doesn't read an API key from a `.env` in the working folder. A key the user made by hand goes into the shell that runs the CLI, as `XSOLLA_API_KEY`. Create one key per project, not one per run.
+- A shop the user codes (`shop-setup`) has a project directory. Its `.env` holds the merchant id, project id, and project API key ([Step 5](#step-5-write-credentials-to-env)): you write the two ids, the user adds the key. That file is for the application. A command of yours that needs the key loads `.env` in the same command, as `source .env` does in bash, and uses the variable. The value never goes into the command text, the output, or the chat.
+- A shop created on Xsolla's side (`nocode-shop-setup`) has no project directory. Do
+  not create `.env`; use the project key held by the signed-in Xsolla CLI instead.
+- The durable replacement is an Xsolla MCP that acts as the signed-in user: your own calls then need no key. It is not available for these calls yet. Until it is, the signed-in CLI is the bridge.
+- When `xsolla auth login` reports that it created a Store API key for the project and saved it to the keychain, CLI commands use that key. Don't ask the user for a key and don't copy it into `.env` or the chat. Check it with one read-only catalog command for this project. If that read returns 401, `auth login` made no key for this project (seen after switching projects). Create one project key with `xsolla publisher create-api-key` (confirm it with `xsolla publisher --help`): the CLI saves it to the keychain and uses it. The command also prints the key on standard output, so run it with `> /dev/null` (`> $null` in PowerShell): the key must not reach the conversation. Then continue. Don't put it in `.env` for the CLI: the CLI doesn't read an API key from a `.env` in the working folder. A key the user made by hand goes into the shell that runs the CLI, as `XSOLLA_API_KEY`. Create one key per project, not one per run. Never ask the user to paste a session token.
+
+**The credential blocker.** If the read still returns 401 after a key was created,
+stop and tell the user what to do next:
+
+1. Run `xsolla auth login` again in their own terminal.
+2. Check in Publisher Account that the signed-in account has access to this project.
+3. Or create the project key in Publisher Account
+   ([Step 3](#step-3-generate-a-project-level-api-key)). It goes into the shell that
+   runs the CLI, as `XSOLLA_API_KEY`; the user sets it themselves, not through the chat.
+
+Do not ask for a key in chat as a fallback.
 
 ---
 
@@ -79,8 +101,8 @@ https://publisher.xsolla.com/{merchant_id}/projects/{project_id}/...
 ```
 
 Examples:
-- `https://publisher.xsolla.com/887981/settings/api_key` → **merchant_id = 887981**
-- `https://publisher.xsolla.com/887981/projects/308077/edit/api_key` → **merchant_id = 887981**, **project_id = 308077**
+- `https://publisher.xsolla.com/{merchant_id}/settings/api_key` → merchant ID is in the URL
+- `https://publisher.xsolla.com/{merchant_id}/projects/{project_id}/edit/api_key` → both IDs are in the URL
 
 If the user doesn't share a URL, tell them:
 - **Merchant ID**: visible in the URL on any Publisher Account page, or under `Company settings → Company`
@@ -97,12 +119,13 @@ For standard integration, the **project-level key** is sufficient.
 - Location: `Project settings → API key`
 - Direct URL: `https://publisher.xsolla.com/{merchant_id}/projects/{project_id}/edit/api_key`
 - Scope: this project only
-- Auth format: `Authorization: Basic Base64({project_id}:{api_key})`
+- General project-level API auth format: `Authorization: Basic Base64({project_id}:{api_key})`.
+  Use this only for endpoints whose contract specifies project-level Basic auth.
 
 To generate:
 1. Open the URL above (with the real IDs)
 2. Click **Create**
-3. Copy and store the value immediately
+3. Copy and store the value immediately. For a coded shop it goes straight into `.env` ([Step 5](#step-5-write-credentials-to-env)), not into the chat
 
 ### Merchant-level API key (optional)
 
@@ -111,7 +134,12 @@ Only needed for Xsolla CLI or API calls where the endpoint URL has **no `project
 - Location: `Company settings → API keys` → `https://publisher.xsolla.com/{merchant_id}/settings/api_key`
 - Auth format: `Authorization: Basic Base64({merchant_id}:{api_key})`
 
-**Rule of thumb**: if the API endpoint URL contains `{project_id}`, use the project-level key. If it doesn't, use the merchant-level key.
+**Rule of thumb**: follow the authentication contract for the specific API.
+Some APIs use project-level credentials and others require a merchant-level
+key. Quest Platform publisher routes are an API-specific exception: they take
+the merchant ID as the HTTP Basic username, as described in the
+[access reference of `quest-setup`](../quest-setup/references/auth-credentials.md).
+Do not apply that Quest Platform format to Catalog, Store, or unrelated APIs.
 
 ---
 
@@ -146,56 +174,50 @@ Full go-live checklist (utils probe, flip sandbox flags, deploy, live payment te
 
 ## Step 5: Write Credentials to .env
 
-Once all credentials are confirmed, write them to `.env` in the project root. Use the `XSOLLA_*` variable names — other skills depend on these exact names.
+For a coded shop, the project-local `.env` holds `XSOLLA_MERCHANT_ID`,
+`XSOLLA_PROJECT_ID`, and `XSOLLA_PROJECT_API_KEY`. For a
+Shop Builder shop without a code repository, do not create `.env`; the signed-in
+Xsolla CLI holds the project key.
 
-**If `.env` already exists**, append or update only the Xsolla variables without touching existing content:
+**Keep `.env` out of Git first.** Run both checks before any value is saved. Exit
+code 128 means the folder is not a Git repository: skip this part.
 
 ```bash
-# Remove only this skill's own three keys. Deleting every ^XSOLLA_ line also erases
-# keys this skill does not own.
-sed -i.bak -E '/^XSOLLA_(MERCHANT_ID|PROJECT_ID|PROJECT_API_KEY)=/d' .env && rm .env.bak
-cat >> .env << EOF
+git ls-files --error-unmatch .env
+git check-ignore -q .env
+```
 
-# Xsolla credentials
+- `git ls-files`: exit code 1 means `.env` is not tracked; carry on. Exit code 0
+  means it is tracked. `.gitignore` does not help then, and the key would be
+  committed: stop this step and tell the user. On their yes, untrack the file with
+  `git rm --cached .env`, then carry on. A key the file already held is in the Git
+  history: tell the user to replace it in Publisher Account.
+- `git check-ignore`: exit code 0 means `.env` is ignored. Exit code 1 means it is
+  not: add `.env` to `.gitignore`.
+
+**The two IDs.** When there is no `.env`, create it with your file tool, with the
+confirmed IDs in place of the placeholders and the key line empty:
+
+```
 XSOLLA_MERCHANT_ID={merchant_id}
 XSOLLA_PROJECT_ID={project_id}
-XSOLLA_PROJECT_API_KEY={api_key}
-EOF
+XSOLLA_PROJECT_API_KEY=
 ```
 
-**If `.env` does not exist**, create it:
+When `.env` already exists, do not open it. Step 0 printed its ID lines: if one is
+missing or differs from the confirmed ID, give the user the exact line, and they
+put it in when they add the key.
 
-```bash
-cat > .env << EOF
-# Xsolla credentials
-XSOLLA_MERCHANT_ID={merchant_id}
-XSOLLA_PROJECT_ID={project_id}
-XSOLLA_PROJECT_API_KEY={api_key}
-EOF
-```
+**The key.** The user opens Publisher Account, creates the key
+([Step 3](#step-3-generate-a-project-level-api-key)), and pastes it after
+`XSOLLA_PROJECT_API_KEY=` in `.env` in their own editor. You never see it.
 
-Then make the file readable only by its owner. The Xsolla CLI ignores a `.env` that
-other users can read, with only a warning:
+On macOS and Linux, run `chmod 600 .env`. Windows has no such mode: skip it there.
 
-```bash
-chmod 600 .env
-```
-
-After writing, confirm to the user:
-```
-✅ Written to .env:
-   XSOLLA_MERCHANT_ID={merchant_id}
-   XSOLLA_PROJECT_ID={project_id}
-   XSOLLA_PROJECT_API_KEY=****
-```
-
-> ⚠️ Remind the user to add `.env` to `.gitignore` if it isn't there already — the API key must not be committed to version control.
-
-```bash
-grep -q "^\.env" .gitignore 2>/dev/null || echo ".env" >> .gitignore
-```
-
----
+Never print or echo the key, even masked or encoded, and do not check its value.
+The backend you generate for this shop must stop at start with
+`XSOLLA_PROJECT_API_KEY is empty` when the variable is not set: that is the check
+for the key.
 
 ## Checklist
 
@@ -203,9 +225,8 @@ grep -q "^\.env" .gitignore 2>/dev/null || echo ".env" >> .gitignore
 - [ ] Publisher Account created (individual or company)
 - [ ] Merchant ID known
 - [ ] Project ID known
-- [ ] Project-level API key generated and saved securely
-- [ ] Credentials written to `.env`, with mode 600
-- [ ] `.env` added to `.gitignore`
+- [ ] Project-level API key securely available in `.env` for a coded shop or the signed-in CLI for Shop Builder
+- [ ] For a coded shop, `.env` is ignored by Git and not tracked, with mode 600 on macOS and Linux
 - [ ] *(Optional)* Merchant-level API key saved — only needed for CLI or cross-project API calls
 
-Once credentials are in `.env`, proceed with the integration.
+Once credentials are available from `.env` or the signed-in CLI, proceed with the integration.

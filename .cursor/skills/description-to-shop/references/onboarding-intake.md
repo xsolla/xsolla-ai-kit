@@ -8,7 +8,8 @@ resume, or render the onboarding handoff report. Assembly's existing safety gate
 Run `scripts/read_onboarding.py --project-root <publisher-project-root>` from this skill's
 directory (or use its absolute script path). The helper reads the version-1 ledger and
 returns its intake. It does not read a build path from `.env`.
-Do not source or print `.env`. Never copy ledger step IDs into the target project context.
+Nothing in this skill needs `.env`: do not load it and do not print it. Never copy ledger
+step IDs into the target project context.
 
 - `loaded`: reuse usable recorded values below, even if no `intake` step status exists.
 - `absent`: keep answers already given in conversation and ask only for remaining gaps.

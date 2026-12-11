@@ -43,9 +43,17 @@ configuration (→ `headless-checkout-integration`), webhook handler code (→ `
 ## Prerequisites
 
 ```bash
-export XSOLLA_MERCHANT_ID=<your merchant ID>
-export XSOLLA_PROJECT_ID=<your project ID>
-export XSOLLA_PROJECT_API_KEY=<your API key>
+# The values are in the project's .env (merchant-setup). Start each command that calls
+# the API with this line: a later command does not see what an earlier one loaded.
+# Never type the key into a command or the chat.
+set -a; source .env; set +a   # XSOLLA_MERCHANT_ID, XSOLLA_PROJECT_ID, XSOLLA_PROJECT_API_KEY
+```
+
+In PowerShell, start the command with this line instead. It sets each `NAME=value` line
+of `.env` for the current process and prints nothing:
+
+```powershell
+Get-Content .env | ForEach-Object { if ($_ -match '^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*?)\s*$') { Set-Item "env:$($Matches[1])" ($Matches[2] -replace '^([''"])(.*)\1$', '$2') } }
 ```
 
 - An Xsolla project (run `merchant-setup` first — it sets up these variables).
