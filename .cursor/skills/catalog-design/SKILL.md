@@ -49,6 +49,13 @@ configuration (→ `headless-checkout-integration`), webhook handler code (→ `
 set -a; source .env; set +a   # XSOLLA_MERCHANT_ID, XSOLLA_PROJECT_ID, XSOLLA_PROJECT_API_KEY
 ```
 
+In PowerShell, start the command with this line instead. It sets each `NAME=value` line
+of `.env` for the current process and prints nothing:
+
+```powershell
+Get-Content .env | ForEach-Object { if ($_ -match '^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*?)\s*$') { Set-Item "env:$($Matches[1])" ($Matches[2] -replace '^([''"])(.*)\1$', '$2') } }
+```
+
 - An Xsolla project (run `merchant-setup` first — it sets up these variables).
 - **Check what the project already has.** A new project can come with a demo catalog: a
   virtual currency, packs, items, a bundle and groups whose SKUs or IDs start with `demo`.
