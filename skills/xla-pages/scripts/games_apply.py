@@ -60,7 +60,13 @@ def apply_game(entry: dict, state: dict | None, plan: dict, write: Writer) -> st
             raise api.ApiError("POST /integration/games did not return the new game's id")
         state = api.own_game(api.read_game(game_id, **entry["reads"]), project)
     else:
-        game_id = api.own_game(state, project)["id"]
+        # Read the game again when its turn comes. Earlier games take time, so the state read in
+        # the preconditions can be stale: the game may have moved to another project or changed.
+        fresh = api.own_game(api.read_game(state["id"], **entry["reads"]), project)
+        if fingerprint(fresh) != fingerprint(state):
+            raise ValueError(f"{slug} changed while earlier games were written; render the plan and ask again")
+        state = fresh
+        game_id = state["id"]
         if goal is not None and state["status"] != goal and not api.is_visible(goal):
             put_game(write, game_id, slug, goal, project)  # going hidden comes first
             state = {**state, "status": goal}

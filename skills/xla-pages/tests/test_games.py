@@ -375,6 +375,28 @@ class ProjectGuardTests(Base):
         self.assertEqual([], self.server.writes())
 
 
+    def test_a_game_is_read_again_when_its_turn_comes(self) -> None:
+        entry = {"slug": "acme-quest", "target": {"status": None, "attributes": {"developer": "Acme"}, "extra_data": {},
+                 "payment_methods": None, "role": None, "genres": [], "media": []}, "reads": {}}
+        plan = {"project_id": stand_in_api.PROJECT, "merchant_id": stand_in_api.MERCHANT}
+        game = self.server.game("acme-quest")
+        cases = [
+            (f"belongs to project {stand_in_api.OTHER_PROJECT}", "project_id", stand_in_api.OTHER_PROJECT),
+            ("changed while earlier games were written", "status", "draft"),
+        ]
+        for expected, key, value in cases:
+            with self.subTest(expected=expected):
+                state = api.read_game(game["id"])  # what the preconditions saw
+                original = game[key]
+                game[key] = value  # what happened while earlier games were written
+                writer = games_apply.Writer()
+                with self.assertRaisesRegex((api.ApiError, ValueError), expected):
+                    games_apply.apply_game(entry, state, plan, writer)
+                game[key] = original
+                self.assertEqual(0, writer.count)
+                self.assertEqual([], self.server.writes())
+
+
 class VerifyAndClientTests(Base):
     def test_verify_passes_after_an_apply_and_names_a_later_change(self) -> None:
         code, plan = self.plan([{**NEW, "status": "released"}])
