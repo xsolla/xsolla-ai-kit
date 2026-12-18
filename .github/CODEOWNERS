@@ -82,3 +82,8 @@
 /.cursor/skills/shopbuilder-translate/           @apyanzin-xsolla @JavadManashti @y-klochikhin
 /.cursor/skills/game-web-portal/                 @apyanzin-xsolla @JavadManashti @y-klochikhin
 /.cursor/skills/xla-pages/                       @apyanzin-xsolla @JavadManashti @y-klochikhin
+
+# SDK in-app purchases: metadata owner is m.veretilny, who has no GitHub access to this
+# repo yet. Payments reviews it until then; add the owner's handle first once access is granted.
+/skills/sdk-integration/                         @y-klochikhin @e-chernykh
+/.cursor/skills/sdk-integration/                 @y-klochikhin @e-chernykh
