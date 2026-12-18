@@ -231,12 +231,14 @@ _store.ConsumeProduct(purchase.sku, purchase.quantity, purchase.transactionId, e
   in one save.
 
 **One-time unlocks** ("No Ads": a consumable item with a purchase limit of 1 per player, or a
-legacy catalog `non_consumable`; new items can't be non-consumable): never consume them, except a
-legacy `non_consumable` on iOS. There `ConsumeProduct` is what finishes the native transaction, and for a
-non-consumable it only finishes it, with nothing consumed on the server. Call it on iOS: an
-unfinished one makes the native SDK refuse every restore for the rest of that launch. Grant **once per SKU** from a saved set of unlocked SKUs: on Android, Windows, macOS and
+legacy catalog `non_consumable`; new items can't be non-consumable): never consume them, except on
+iOS. There `ConsumeProduct` is what finishes the native transaction, so call it for every unlock: an
+unfinished one makes the native SDK refuse every restore for the rest of that launch, and a limit-1
+one comes back on every launch. For a limit-1 consumable that consumes it on the server, so the
+game's save is then its only record; a legacy `non_consumable` is only finished. Grant **once per SKU** from a saved set of unlocked SKUs: on Android, Windows, macOS and
 WebGL a held one comes back on every restore, under a new ID, and unlocks nothing new. **iOS
-restores consumables only**: under the Inventory API a non-consumable never comes back, so the
+restores consumables only**: a limit-1 unlock comes back until it is consumed, but under the
+Inventory API a legacy `non_consumable` never comes back, so the
 game's save is its only record on the device (under the Events API an unfinished one comes back
 once). The SDK doesn't refuse a second purchase of a
 held item, so disable its purchase button while unlocked. Nothing on the purchase says whether it is
@@ -346,7 +348,7 @@ prints all but `errorMessage`.
 | `None` (0) | no error |
 | `Internal` (1) | SDK-side failure. Log it and retry later |
 | `Unknown` (2) | everything unclassified, including most `Initialize` failures. Device ID login off reports `Unknown` too, on Windows/macOS with `errorCode` 0: `003-054` ("Authentication via device disabled") appears only in `message`. Check Device ID login and the Login ID. With "Login with device ID" disabled `XsollaStoreClient.Initialize` fails on every Unity platform: on Windows/macOS Device ID is the last sign-in fallback; WebGL never uses Device ID (it needs a saved or social token); on Android the native connection succeeds and the error comes from the product fetch that `Initialize` runs |
-| `Unauthorized` (3) | In SDK 3.1.28 it is never reported on Android, Windows, macOS or WebGL (iOS not checked): a refused or missing token ends the purchase as `Unknown` after the 10-minute tracking limit. Don't build token handling on this code |
+| `Unauthorized` (3) | iOS: the login token was refused when the order was created (HTTP 401/403, after one token refresh); the purchase fails at once. In SDK 3.1.28 it is never reported on Android, Windows, macOS or WebGL: a refused or missing token ends the purchase as `Unknown` after the 10-minute tracking limit. Don't build cross-platform token handling on this code |
 | `Cancelled` (4) | the user closed Pay Station. Not an error, so show no error UI |
 | `Aborted` (5) | the purchase was still open at `Deinitialize` or a second `Initialize` (all platforms), or Win/Mac/WebGL tracking stopped or was replaced by a newer purchase of the same item. Not a payment failure: if the order was paid, a later restore delivers it |
 
@@ -696,7 +698,7 @@ public class XsollaShop : MonoBehaviour
             else if (NonConsumables.Contains(purchase.sku))
             {
                 if (!IsUnlocked(purchase.sku)) { PlayerPrefs.SetInt("unlocked:" + purchase.sku, 1); PlayerPrefs.Save(); }
-                // iOS only: finishes the native transaction, consumes nothing. Elsewhere it would consume it.
+                // iOS only: finishes the native transaction (and consumes a limit-1 unlock). Elsewhere: never.
                 if (Application.platform == RuntimePlatform.IPhonePlayer)
                     _store.ConsumeProduct(purchase.sku, purchase.quantity, purchase.transactionId, _ => { });
                 Release(purchase.sku, recheck: false);

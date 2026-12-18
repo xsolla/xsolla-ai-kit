@@ -33,7 +33,7 @@ developer to confirm). No bridging header is needed to consume the Swift framewo
 ## Configure & start
 
 ```objectivec
-static BOOL const kEventsApi = NO;     // YES only once Project settings > Integration settings > Use API is on
+static BOOL const kEventsApi = NO;     // YES only once Xsolla enabled it and Use API is saved (validation-and-restore.md)
 static BOOL const kServerGrants = NO;  // YES when the backend grants on order_paid: the client never awards
 
 // Designated initializer — Obj-C gets NO default arguments, so all six are required:
@@ -144,7 +144,7 @@ with the order: only when the developer reports external purchases (`ios-swift.m
 
 Same logic as `ios-swift.md` → *Validate, award, finish* and *Complete example*: validate, award
 and save, then finish; skip SKUs the game doesn't sell (and the trade-off it carries); leave a failed validation unfinished;
-non-consumables once per SKU; under the Events API a ledger keyed on order ID + SKU, checked before
+one-time unlocks once per SKU, then finished; under the Events API a ledger keyed on order ID + SKU, checked before
 validating; with `kServerGrants` finish without awarding. **Brace every
 `case` that contains a block**: an unbraced block literal in a `case` doesn't compile under ARC
 ("cannot jump from switch statement to this case label").
@@ -236,7 +236,7 @@ validating; with `kServerGrants` finish without awarding. **Brace every
 }
 ```
 
-`self.skus` and `self.nonConsumables` are `NSSet<NSString *> *` properties, `purchaseOpen` is a
+`self.skus` and `self.nonConsumables` (the one-time unlock SKUs, `ios-swift.md` → *One-time unlocks*) are `NSSet<NSString *> *` properties, `purchaseOpen` is a
 `BOOL` set on the buy tap (buttons disabled while it is `YES`), `award:units:` grants and saves, and
 `refreshStoreUI` redraws the buttons and balances.
 

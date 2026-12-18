@@ -2,7 +2,7 @@
 
 **Contents:** At a glance · Tools: Xcode MCP or command line · Detect first · Upgrading an existing
 Xsolla integration · Install · Configure & start · URL scheme · Regional rules / storefront · Load
-catalog · Purchase · Validate, award, finish (award exactly once, non-consumables, server granting)
+catalog · Purchase · Validate, award, finish (award exactly once, one-time unlocks, server granting)
 · Restore · Errors · Pitfalls · Complete example · Run it and make the first test payment · Done
 when · Sources
 
@@ -87,8 +87,10 @@ to the one message SKILL.md → *Collecting the IDs* sends; write no code until 
   backend that grants on webhooks, also set `customUserId` to the game's player ID: it comes back in
   the order's `custom_parameters.custom_user_id`, which the backend can map.
 - **Restore source.** Decide it now, with the recommendation SKILL.md → *Collecting the IDs* gives
-  (`validation-and-restore.md` → Decision rule). Events code only once the developer confirms the
-  Publisher Account toggle is on; until then, Inventory.
+  (`validation-and-restore.md` → Decision rule). Inventory unless the developer asks for the Events
+  API. Events code only once Xsolla has enabled it for the merchant (CSM), the developer confirms
+  **Use API** is saved, and one interrupted sandbox purchase comes back. Turning it on disables the
+  project's webhooks.
 - **Storage.** Awards must survive a restart. A game that keeps its balance only in memory: ask to
   persist it first (one save for the award and the bookkeeping below).
 - **App life cycle.** SwiftUI `App`, UIKit with a `SceneDelegate`, or an `AppDelegate`-only
@@ -324,7 +326,7 @@ default: break                                                      // .purchasi
   `false`: award nothing and **don't finish**.
   Finishing removes the only record of a purchase that may be paid (under the Inventory API it also
   consumes that many units of the SKU, which may be units still owed). A paid consumable then comes
-  back through the next launch's restore; a paid non-consumable doesn't (below).
+  back through the next launch's restore, a limit-1 unlock included; a paid legacy `non_consumable` doesn't (below).
 - `finishTransaction` removes the transaction and, for **consumables** with local restoration on,
   consumes it on the server **in the background**, with retries: from the player's Inventory
   (`payment.quantity` units), or under the Events API through the Events path. The app is never told
@@ -370,17 +372,23 @@ source (asked up front, SKILL.md):
   player's save, or prefix every key with the player ID when the game switches accounts
   (`customLoginToken`).
 
-**Non-consumables** (catalog `virtual_item_type` `non_consumable`, e.g. "No Ads"): a live purchase's
-finish doesn't consume them, and **the Inventory restore never delivers them**: the game's own save
-is the only record on the device, and under the Inventory API a paid non-consumable whose live
-result was lost (app killed, failed validation, reported as failed) never comes back. Under the
-Events API a non-consumable comes back once, on the next launch, as a restored purchase: the
-unlocked set absorbs it, and finishing it marks it processed. Grant once per SKU into a saved set of unlocked
-SKUs, finish the transaction, and disable the purchase button while unlocked (the SDK doesn't refuse a
-second purchase). With device ID login a reinstall is a new player anyway, so nothing comes back
+**One-time unlocks** ("No Ads": a consumable item with a purchase limit of 1 per player, or a
+legacy catalog `non_consumable`; new items can't be non-consumable): grant once per SKU into a saved
+set of unlocked SKUs, finish the transaction, and disable the purchase button while unlocked (the SDK
+doesn't refuse a second purchase). What finishing does depends on the catalog type:
+- **Limit-1 consumable** (every new item): finishing consumes it on the server like any consumable,
+  so afterwards the game's own save is the only record on the device. Until it is finished it comes
+  back like any consumable: one whose live result was lost (app killed, failed validation, reported
+  as failed) returns through the next launch's restore, and the unlocked set absorbs a repeat.
+- **Legacy `non_consumable`**: finishing doesn't consume it, and **the Inventory restore never
+  delivers it**: under the Inventory API one whose live result was lost never comes back. Under the
+  Events API it comes back once, on the next launch, as a restored purchase: the unlocked set
+  absorbs it, and finishing it marks it processed.
+
+With device ID login a reinstall is a new player anyway, so nothing comes back
 either way. A game that must give unlocks back after a reinstall or on another device needs
 accounts (`customLoginToken`) and server-side granting. Nothing on `SKProduct` says whether an item
-is consumable: the game names its non-consumable SKUs itself (from the catalog check).
+is consumable or limited: the game names its unlock SKUs itself (from the catalog check).
 
 **Backend grants on `order_paid`** (recommended for anything of value; client validation can be
 bypassed, → `webhooks-impl`): validate for UI only and never award, live or restored, but still
@@ -447,7 +455,8 @@ restore. Never tell the player the payment failed for certain.
 ## Complete example
 
 Client validation, sandbox. One switch picks the restore source: `eventsApi` stays `false`
-(Inventory) until the developer confirms the Publisher Account toggle. Set `serverGrants` to `true`
+(Inventory) until Xsolla has enabled the Events API, the developer confirms **Use API** is saved,
+and one interrupted sandbox purchase comes back. Set `serverGrants` to `true`
 when the backend grants on `order_paid`: the client then awards nothing and only finishes. `UserDefaults` stands in for
 the game's own per-player save. Call `start()` once at launch; drive each purchase button from
 `canBuy`, and refresh the store UI from `onChange`.
@@ -460,8 +469,9 @@ final class XsollaStore: NSObject, SKPaymentTransactionObserver, SKProductsReque
     static let shared = XsollaStore()
 
     static let skus: Set<String> = ["<SKU>", "<NON_CONSUMABLE_SKU>"]
+    /// One-time unlocks: a consumable item with a purchase limit of 1, or a legacy `non_consumable`.
     static let nonConsumables: Set<String> = ["<NON_CONSUMABLE_SKU>"]
-    static let eventsApi = false     // true only once Project settings > Integration settings > Use API is on
+    static let eventsApi = false     // true only once Xsolla enabled it and Use API is saved (validation-and-restore.md)
     static let serverGrants = false  // true when the backend grants on order_paid: the client never awards
 
     /// Called on the main thread after a catalog load, an award, an unlock or a change to `canBuy`.
@@ -675,7 +685,7 @@ Copy this list into your task list and check each item on evidence you observed:
 - [ ] Sandbox purchase with a test card: back in the app, `.purchased`, validated, awarded once, finished.
 - [ ] Cancel → `.failed` / `.paymentCancelled`, nothing awarded, no error UI.
 - [ ] Killed right after paying, relaunched → awarded once in total (restored, or settled live before the kill).
-- [ ] Non-consumables: unlocked once, never consumed, purchase button disabled while unlocked.
+- [ ] One-time unlocks: granted once per SKU, finished, purchase button disabled while unlocked.
 - [ ] SKUs the game doesn't sell are skipped on restore; failed validation leaves the transaction unfinished.
 - [ ] No `Application doesn't support … scheme` and no SDK errors in `xsolla-sdk.log`.
 
