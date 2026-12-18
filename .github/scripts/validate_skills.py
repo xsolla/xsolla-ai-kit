@@ -38,6 +38,8 @@ DESCRIPTION_LIMIT = 400
 # Add a new person here in the same PR that adds their first `metadata.owner` line,
 # so a typo in either place still fails validation instead of silently routing to no one.
 VALID_OWNERS = {
+    # Xsolla SDK skills (sdk-integration)
+    "m.veretilny",
     "mohammed_abujalala",
     "y.klochikhin",
     "y-klochikhin",
