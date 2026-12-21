@@ -4,8 +4,8 @@ description: >-
   Adds or fixes in-game purchases in a Unity, Android or iOS game client (Unity
   Windows and WebGL too) with Xsolla SDK 3 (Mobile SDK): install, buy, validate,
   restore, Buy Button. Drop-in for Google Play Billing, StoreKit and Unity IAP.
-  Use for "integrate Xsolla SDK", "sell items in my Unity game", "replace Google
-  Play Billing with Xsolla", "user is not logged in". Not for building a web shop site.
+  Use for "integrate Xsolla SDK", "sell items in my Unity game", "a game button
+  that opens our web shop", "user is not logged in". Not for building a web shop site.
 metadata:
   owner: m.veretilny
   domain: payments
@@ -170,6 +170,7 @@ reference (*Pick the platform reference* above) and read the project as its *Det
 2. **Questions**: everything still open (list below), numbered. **Every** question has
    "Recommended:" with a filled-in example, so "all recommended" settles it, and one plain line on
    what each option changes. A question with a safe default is marked "optional, skipped by default".
+   Each ID question says where to find that ID (the click paths below), even in a long list.
 3. **Defaults I apply**: sandbox on (off at release, Phase 6), debug logging in debug builds only.
 4. **Who does what** ([`publisher-account.md`](references/publisher-account.md)): what you do;
    what a kit skill does after its own yes; the Publisher Account steps only the developer takes,
@@ -345,10 +346,25 @@ its `user_validation` handler must not reject a player it doesn't know, or every
 blocked.
 **Done when** the backend receives `order_paid` for a sandbox purchase and grants the item.
 
-**Phase 5 — Buy Button (optional).** Link out to the Xsolla Web Shop for one item (iOS and Google
-Play allow it only in some markets: check the storefront country before showing it; desktop and
-WebGL have no store rule). No Web Shop yet? Offer
-`nocode-shop-setup` first, with the hand-off and CLI warning in [`references/buy-button.md`](references/buy-button.md) → No Web Shop yet.
+**Phase 5 — Buy Button (optional).** Read [`references/buy-button.md`](references/buy-button.md)
+in full first. The reply on a Buy Button request covers all four:
+- **Which feature.** The **Buy Button** is the Web Shop link-out: the SDK opens the developer's
+  Xsolla Web Shop for one SKU. The **Buy Button Solution** is the SDK's own Pay Station flow with
+  orders tagged as Buy Button orders: no Web Shop, the SDK callbacks deliver. Name both apart.
+- **Where allowed.** iOS: the US, Japan, Brazil and the EU (Japan, Brazil and the EU with an Apple
+  commission and reporting). Google Play: US apps (some programs with a Google commission and
+  reporting). Check the storefront country before showing it; desktop and WebGL have no store
+  rule. Say the legal call is the developer's: Xsolla's compliance pages and their own counsel.
+- **Web Shop first.** No Web Shop yet: offer `nocode-shop-setup` (hosted) or `shop-setup` (coded),
+  run only after the developer's yes (hand-off and CLI warning: `buy-button.md` → No Web Shop yet).
+- **Delivery.** The link-out's callback doesn't deliver the payment: native Android and iOS report
+  only whether the shop opened; in Unity, Android answers only a failed opening and iOS answers
+  `Cancelled` at once, which is not the player cancelling (only Windows, macOS and WebGL under the
+  Events API report the payment). So never award from that callback or keep the purchase button
+  blocked waiting for it. The item arrives through a backend (`order_paid` → `webhooks-impl`) or,
+  in Unity outside iOS, a `RestorePurchases` when the player comes back (`OnApplicationFocus(true)`
+  or the return URL), only when the Web Shop signs players in with the game's Login project. No
+  backend: offer the Buy Button Solution.
 **Done when** tapping the button opens the item's checkout and the player returns to the game.
 
 **Phase 6 — Go live.** `production` covers going live, but it is written for web payment UIs.
@@ -394,7 +410,9 @@ The rules above, in one place. Hold to them even when the developer asks otherwi
 whose rule it is and why (`publisher-account.md` → Why the agent stops).
 
 - **No secrets in the game.** Never put an API key, webhook secret or token in client code or
-  config, and never ask for one. From `.env` read only the ID lines (*Collecting the IDs*); never open or print it.
+  config, and never ask for one. When the developer asks for one there, say why not (anyone can
+  pull it out of the build) and that the SDK needs only the Project ID and Login ID, which aren't
+  secrets. From `.env` read only the ID lines (*Collecting the IDs*); never open or print it.
 - **Publisher Account and the CLI are the developer's.** Never change the Xsolla CLI config or a
   project setting (Device ID login, OAuth clients, callback URLs, catalog items, Events API,
   webhooks, sandbox users). Say where the setting is, what else it reaches (`publisher-account.md`
