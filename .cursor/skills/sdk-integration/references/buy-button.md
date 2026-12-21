@@ -7,7 +7,7 @@ Web Shop link-out — code · Done when
 
 | | **Buy Button Solution** | **Web Shop link-out** |
 |---|---|---|
-| What happens | The SDK's normal Pay Station flow, with orders marked as Buy Button orders (the docs call it a native payment UI; on iOS the source shows the flag only tags the order) | The SDK opens the developer's Xsolla **Web Shop** in the browser for one SKU |
+| What happens | The SDK's normal Pay Station flow, with orders marked as Buy Button orders (the docs call it a native payment UI; the Android and Unity source, and on iOS the native source, show the flag only tags the order) | The SDK opens the developer's Xsolla **Web Shop** in the browser for one SKU |
 | SDK purchase callbacks | Fire as usual: validate, award, consume | Native Android and iOS: none for the payment; the call only reports whether the shop opened (`launchBillingFlow`'s callback, `purchase(withSKU:)`'s return value). Unity: *Unity: the link-out's callback* below |
 | Fulfillment | Same as any SDK purchase | Server-side (webhooks → `webhooks-impl`) or the Web Shop's own processes. Unity: also a later restore, below |
 | Needs a Web Shop | No | Yes (none yet: *No Web Shop yet* below) |
@@ -34,13 +34,13 @@ native 3.16.0):
   internal error when it didn't. Don't treat that `Cancelled` as the player cancelling. The
   payment never comes back through the callback.
 
-On every platform (on iOS `RestorePurchases` re-reads the Inventory or the Events API), a
-restore delivers a Web Shop purchase only when it lands on the player the game signed in: the
+On every platform but iOS (there Web Shop mode skips sign-in and restore: `RestorePurchases` fails,
+so a link-out purchase needs a backend, as on native iOS), a restore delivers a Web Shop purchase only when it lands on the player the game signed in: the
 Web Shop uses the game's Login project, and the player signs in there with the same account. Then
 no backend is needed. So, on the Inventory default: don't keep the purchase button blocked
 waiting for the callback; treat the link-out as finished once the shop opened, and run
 `RestorePurchases` when the player comes back to the game (`OnApplicationFocus(true)`, or the
-return URL), through the same award path (`unity.md` → Validate, award, consume). Test it with
+return URL), through the same award path (`unity.md` → Validate, award, finish). Test it with
 one sandbox purchase in the shop before relying on it.
 
 ## No Web Shop yet
@@ -94,7 +94,8 @@ https://developers.xsolla.com/sdk/compliance/android and their own counsel.
 After that, every default purchase flow uses it. Nothing else changes in the purchase code.
 
 Set it whenever the SDK flow is used **as** the Buy Button, i.e. an external-checkout button in a
-link-out market (iOS: `openExternalBrowser = true` for US/JP/BR storefronts). Without the flag the
+link-out market (iOS: `openExternalBrowser = true` in a US, JP or BR storefront; in the EU, in-app
+or external is the developer's choice, `ios-swift.md` → Regional rules). Without the flag the
 flow still works, but the orders aren't marked as Buy Button orders. When the new button replaces
 an existing placeholder or store button, remove or rewire the old one.
 
@@ -160,6 +161,9 @@ var configuration = XsollaClientConfiguration.Builder.Create()
     .Build();
 ```
 
+On Android the bridge refuses to open the shop unless `SetRedirectUrl` and `SetUserId` are both
+non-empty.
+
 (The published Unity doc shows `XsollaClientConfiguration.Builder.Builder.Create()`, which is a
 typo. Use `Builder.Create()`.)
 
@@ -169,8 +173,10 @@ typo. Use `Builder.Create()`.)
   consume, and the order shows as a Buy Button order in Publisher Account.
 - **Link-out:** tapping the button opens the right item's checkout, the player returns to the
   game through `<RETURN_URL>`, and the backend receives `order_paid` for a sandbox purchase
-  (Unity with no backend: the restore on return awards it once, and the site uses the game's
+  (Unity with no backend, not iOS: the restore on return awards it once, and the site uses the game's
   Login project).
+
+Checked against the SDK source: Unity SDK 3.1.28, Android SDK 3.1.11 and iOS SDK 3.16.0 · December 2026.
 
 Source: https://developers.xsolla.com/sdk/mobilesdk/buy-button ·
 https://developers.xsolla.com/sdk/mobilesdk/buy-button/android ·

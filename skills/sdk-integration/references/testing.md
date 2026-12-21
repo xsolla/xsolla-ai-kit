@@ -44,9 +44,9 @@ sandbox payments suddenly fail on a live project, check this first.
    owned". Instead, relaunch (or reconnect) and confirm the restore query (`queryPurchasesAsync`)
    returns nothing and nothing is awarded again.
    Android: if the game sells bundles or currency packages, buy one too: every item in it is
-   awarded, at its quantity. Android, iOS and Unity: a non-consumable is unlocked once, never consumed; after a relaunch it
+   awarded, at its quantity. Android, iOS and Unity: a one-time unlock is unlocked once, never consumed (iOS: finished, which consumes a limit-1 one under the Inventory API; see the platform reference); after a relaunch it
    is still unlocked and its purchase button stays disabled. It can be bought once per player, so a
-   repeat test needs a new player (`RANDOM_UUID`, or another device).
+   repeat test needs a new player (on Android `RANDOM_UUID`, otherwise another device).
 2. **Cancel:** close Pay Station without paying → the cancel / user-cancelled path, nothing
    awarded, no error dialog for the player.
 3. **Decline:** a declining test card → the failure path, nothing awarded. iOS: the transaction is
@@ -95,7 +95,7 @@ the closing report with its evidence (a log line, an order ID from **Transaction
 - Prices on screen come from the catalog (`formattedPrice` or the platform's equivalent).
 - Test matrix 1–3: happy path, cancel, decline, each with its outcome.
 - Test matrix 4 on a device build: the interrupted purchase is awarded once after the relaunch.
-- A non-consumable, if sold: unlocked once, still unlocked after a relaunch.
+- A one-time unlock, if sold: unlocked once, still unlocked after a relaunch.
 - The Buy Button, if added: the checkout opens, the player returns, the item arrives.
 - The release build: errors-only logs and token masking (Phase 2), the sandbox flag in one place for Phase 6.
 
@@ -113,8 +113,8 @@ the closing report with its evidence (a log line, an order ID from **Transaction
 | iOS: the player is stuck in the browser after paying | URL scheme not registered | `ios-swift.md` → URL scheme |
 | iOS: empty catalog, no error | Wrong Project ID, or the SKUs aren't available virtual items (bundles and currency packages never load on iOS) | Check the `Xsolla invalid SKUs:` log line; SKILL.md → Phase 2 → *Check the SKUs* |
 | iOS: an item is awarded again after a relaunch | The transaction wasn't finished, or its background consume didn't reach the server (Inventory API) | Finish after every award; `ios-swift.md` → Award exactly once |
-| iOS: a "Remove Ads"-type unlock is gone after reinstalling | The Inventory restore doesn't deliver non-consumables, and a reinstall is a new device-ID player | Keep unlocks in the game's save; accounts + server granting to carry them over |
-| Android: `ITEM_UNAVAILABLE` on purchase | SKU missing / disabled, or a bare virtual-currency SKU bought (sell a virtual currency **package** instead) | `android.md` → Errors |
+| iOS: a "Remove Ads"-type unlock is gone after reinstalling | The Inventory restore doesn't deliver a legacy `non_consumable`, and a reinstall is a new device-ID player | Keep unlocks in the game's save; accounts + server granting to carry them over |
+| Android: `ITEM_UNAVAILABLE` on purchase or catalog query | A bare virtual-currency SKU bought (sell a virtual currency **package** instead), or every requested SKU missing / unavailable | `android.md` → Errors |
 | Android: `DEVELOPER_ERROR` | API misuse, e.g. `startConnection` while already connecting, or consuming more units than owned | `android.md` → Errors |
 | Android: `ERROR` right after a successful connect | Sign-in runs on the first call, not at setup: Device ID login off, or wrong Login ID. Also any call made before the client connected | `android.md` → Configure & initialize |
 | Android: a callback never fires | The client was closed (`endConnection()`) while the call was in flight; closed clients drop callbacks | One app-wide client; `android.md` → Configure & initialize |
@@ -122,6 +122,8 @@ the closing report with its evidence (a log line, an order ID from **Transaction
 | Restore always empty under the Events API, paid items never arrive | The project toggle is off, or the Events API returns no events for paid orders (seen in sandbox) | Turn the toggle on; if it is on, go back to the Inventory API (`validation-and-restore.md` → Decision rule) |
 
 Platform troubleshooting: https://developers.xsolla.com/sdk/mobilesdk/sdk/troubleshooting/ios
+
+Checked against the SDK source: Unity SDK 3.1.28, Android SDK 3.1.11 and iOS SDK 3.16.0 · December 2026.
 
 Source: https://developers.xsolla.com/sdk/mobilesdk/sdk/testing/android ·
 https://developers.xsolla.com/sdk/mobilesdk/sdk/testing/ios ·

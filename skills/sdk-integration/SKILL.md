@@ -5,8 +5,7 @@ description: >-
   Windows and WebGL too) with Xsolla SDK 3 (Mobile SDK): install, buy, validate,
   restore, Buy Button. Drop-in for Google Play Billing, StoreKit and Unity IAP.
   Use for "integrate Xsolla SDK", "sell items in my Unity game", "replace Google
-  Play Billing with Xsolla", "user is not logged in". Not for building a web
-  shop site.
+  Play Billing with Xsolla", "user is not logged in". Not for building a web shop site.
 metadata:
   owner: m.veretilny
   domain: payments
@@ -29,9 +28,22 @@ virtual items is `catalog-design`. Signing the agreement and leaving sandbox is 
 ## When to use
 
 The developer wants in-game purchases through Xsolla in a **native Android, native iOS or
-Unity** game: starting fresh, replacing Google Play Billing / StoreKit / Unity IAP's store, adding
-the **Buy Button** (web shop link-out), or fixing an existing Xsolla SDK integration (purchases
-not arriving, validation failing, restore missing items).
+Unity** game. **Choose the path first**; each loads the platform reference (below):
+
+- **New integration** (starting fresh, or replacing Google Play Billing / StoreKit / Unity IAP's
+  store): *Collecting the IDs* → the first message → the phases.
+- **An error report** ("user is not logged in", purchases not arriving): answer the error first,
+  without the setup interview, the first-message outline or purchase code. Match the symptom in
+  [`testing.md`](references/testing.md) → Common errors first. When the likely cause is a Publisher
+  Account setting (Device ID login, a SKU not available, the Events API toggle), the first reply
+  names that check and asks only for what it needs; change code only once the code is the cause.
+- **Fixing an existing integration** (validation failing, restore missing items): fix the reported
+  error first, then check the rest of the purchase path against the platform reference's *Done
+  when* list before you report: setup and observer or listener, validate before awarding, award
+  once, consume / finish (failures too), restore, iOS URL scheme and URL handling. One error
+  message usually hides the next one. Fix each gap you find in place, keeping the developer's code
+  shape, and list each fix with the reason. Don't rewrite what works.
+- **Buy Button only** (web shop link-out): Phase 5 → [`buy-button.md`](references/buy-button.md).
 
 Not covered here (v1): Windows / Epic Games Store builds outside Unity, Unreal Engine, Godot,
 web-only shops. For a web storefront, also one for a mobile game, use `shop-setup` or
@@ -44,13 +56,13 @@ Detect from the repository, then load **one** reference:
 | The repo has… | Load |
 |---|---|
 | An `unityLibrary/` module or `com.unity3d.player` classes (an Android export from Unity) | Integrate in the Unity project, not the export: Unity overwrites the export on every build. Not in this repository: ask for its path in the one message. Then the Unity rows below; Android's shipping and minSdk questions still apply |
-| `build.gradle` / `build.gradle.kts` with an Android application module | [`references/android.md`](references/android.md), starting with its *Detect first* (engines, subscriptions, other billing layers, an older or legacy Xsolla SDK) |
-| `.xcodeproj` / `.xcworkspace` / `Package.swift`, Swift sources | [`references/ios-swift.md`](references/ios-swift.md) |
-| Same, but Objective-C sources (`.m`, `.h`) | [`references/ios-objc.md`](references/ios-objc.md) (concepts in `ios-swift.md`) |
-| `ProjectSettings/` + `Packages/manifest.json`, game code doesn't use Unity IAP | [`references/unity.md`](references/unity.md) |
-| Unity project whose code uses **Unity IAP 4.x** (`IStoreListener` / `IDetailedStoreListener`, `UnityPurchasing.Initialize`) | [`references/unity-iap.md`](references/unity-iap.md) |
-| Unity project whose code uses **Unity IAP 5.x** (`StoreController`, `OnPurchasePending`), or the developer asks for Unity IAP on a new project and the IAP 5 adapter `.tgz` is in or next to it (no adapter: `unity-iap.md`) | [`references/unity-iap5.md`](references/unity-iap5.md) |
-| Unity project with the **legacy** Xsolla SDK in `Assets/Xsolla/` (`com.xsolla.commerce-sdk`, `XsollaAuth`, `XsollaCatalog`) | [`references/unity.md`](references/unity.md), section *Migrating from the legacy Xsolla SDK for Unity* |
+| `build.gradle` / `build.gradle.kts` with an Android application module | [`references/android/android.md`](references/android/android.md), starting with its *Detect first* (engines, subscriptions, other billing layers, an older or legacy Xsolla SDK) |
+| `.xcodeproj` / `.xcworkspace` / `Package.swift`, Swift sources | [`references/ios/ios-swift.md`](references/ios/ios-swift.md) |
+| Same, but Objective-C sources (`.m`, `.h`) | [`references/ios/ios-objc.md`](references/ios/ios-objc.md) (concepts in `ios-swift.md`) |
+| `ProjectSettings/` + `Packages/manifest.json`, game code doesn't use Unity IAP | [`references/unity/unity.md`](references/unity/unity.md) |
+| Unity project whose code uses **Unity IAP 4.x** (`IStoreListener` / `IDetailedStoreListener`, `UnityPurchasing.Initialize`) | [`references/unity/unity-iap.md`](references/unity/unity-iap.md) |
+| Unity project whose code uses **Unity IAP 5.x** (`StoreController`, `OnPurchasePending`), or the developer asks for Unity IAP on a new project and the IAP 5 adapter `.tgz` is in or next to it (no adapter: `unity-iap.md`) | [`references/unity/unity-iap5.md`](references/unity/unity-iap5.md) |
+| Unity project with the **legacy** Xsolla SDK in `Assets/Xsolla/` (`com.xsolla.commerce-sdk`, `XsollaAuth`, `XsollaCatalog`) | [`references/unity/unity.md`](references/unity/unity.md), section *Migrating from the legacy Xsolla SDK for Unity* |
 
 Unity: decide by the **game code** and what the developer asked for, not the manifest.
 `com.xsolla.sdk` itself depends on `com.unity.purchasing`, so the package shows up in the manifest
@@ -81,7 +93,7 @@ The SDK needs two IDs from **Publisher Account** and one setting turned on:
 - No virtual items yet → `catalog-design`, only to create the SKUs the game sells, as virtual
   items (Publisher Account → the project → **Items catalog** → **All items**) that are
   **available** and consumable; a one-time unlock such as "No Ads" with a purchase limit of 1
-  per player (new items can't be non-consumable). Tell it the archetype up front, **in-game
+  per player (items created since July 2025 can't be non-consumable; older ones may be). Tell it the archetype up front, **in-game
   items**, so it doesn't ask. No shop proposal, client catalog or purchase code: the SDK does
   the client side. Its API key stays in `.env`, never in the game. Every SKU the game requests must exist this way, or it silently comes back
   missing from the catalog. Available means the catalog the SDK reads lists the item with
@@ -149,9 +161,9 @@ sample. Show them and ask the developer to confirm or replace them. Project `776
 use them only when the developer wants to try the SDK before creating a project, and replace them
 before release.
 
-**Then send one first message with these four headings, in this order** (drop one only if empty).
-Before writing it, load the platform reference (*Pick the platform reference* above) and read the
-project as its *Detect first* says.
+**New integration: then send one first message with these four headings, in this order** (drop one
+only if empty; an error report doesn't get it, *When to use*). Before writing it, load the platform
+reference (*Pick the platform reference* above) and read the project as its *Detect first* says.
 
 1. **What I found**: the IDs and where each came from; each SKU from *Check the SKUs* (Phase 2):
    available, missing, or a one-time unlock; what the platform reference detected in the project.
@@ -177,8 +189,6 @@ project as its *Detect first* says.
 - Unity IAP already in the game code, and the request doesn't name it: keep Unity IAP
   (recommended: the listener code stays, Xsolla plugs in as its store) or switch to the SDK's own
   `XsollaStoreClient` (no Unity IAP dependency, more code changes);
-- Unity IAP 5.x only, if the adapter `.tgz` isn't in or next to the project: its path, e.g. in
-  Downloads (pre-release, sent by their Xsolla integration manager; [`unity-iap5.md`](references/unity-iap5.md) → Get the package);
 - the platform reference's *Detect first* questions (Android: where the build ships, which player
   identity only if the game signs players in, minSdk below 24, subscriptions, other billing layers,
   a balance kept only in memory; iOS: StoreKit 1 or 2, storefronts, subscriptions, other billing
@@ -188,7 +198,7 @@ project as its *Detect first* says.
   plain-words options, safe default first; "restored" = an unfinished purchase back next launch):
   - a backend that grants on webhooks → grant on the server, Inventory API;
   - anything else, "not sure", or a live project already on it → the **Inventory API** (default);
-  - the **Events API** only when the developer asks for it (bundles sold with no backend, or
+  - the **Events API** only when the developer asks for it (bundles sold with no backend: Android only, or
     exactly-once delivery): Xsolla enables it for the merchant first (CSM), the developer confirms
     **Use API** is saved, and one interrupted sandbox purchase comes back before code relies on it;
 - the sandbox test SKU, unless the request or the code names one (check that one like any other).
@@ -211,21 +221,13 @@ SDK configuration the platform reference shows, not into a new `.env`.
 
 ## The one mental model
 
-Every platform runs the same five steps. Only the names change.
+Every platform runs the same steps. Only the names change (each platform reference's *At a
+glance* or intro names them).
 
 ```
 configure (sandbox ON) → initialize / authenticate → load catalog → purchase
         → validate → award → consume / finish
 ```
-
-| Step | Android | iOS | Unity (`XsollaStoreClient`) | Unity IAP |
-|---|---|---|---|---|
-| Configure | `Config` | `SKPaymentSettings` | `XsollaStoreClientSettings` + `…Configuration` | same + `XsollaPurchasingModule` |
-| Initialize | `BillingClient.startConnection` | `SKPaymentQueue.default().start(settings)` | `Initialize` (also loads catalog) | `UnityPurchasing.Initialize` |
-| Load catalog | `queryProductDetailsAsync` | `SKProductsRequest` | `AddProducts` + `Initialize` | `ConfigurationBuilder.AddProduct` |
-| Purchase | `launchBillingFlow` → `PurchasesUpdatedListener` | `SKPaymentQueue.add(payment)` → observer | `PurchaseProduct` | `InitiatePurchase` → `ProcessPurchase` |
-| Validate | `validateAsync` | `validateTransaction` | `ValidatePurchase` | store extension validator |
-| Finish | `consumeAsync` | `finishTransaction` | `ConsumeProduct` | `ConfirmPendingPurchase` |
 
 Three rules hold everywhere:
 
@@ -238,9 +240,6 @@ Three rules hold everywhere:
 3. **Always finish consumables.** Consume / finish every consumable purchase you have handled, or
    it comes back on the next launch as a restored purchase. One-time unlocks are the exception:
    grant them once per SKU and never consume them (platform reference).
-
-The platform references give the exact signatures. They were checked against the SDK source.
-Don't copy older snippets from the web or the integration widget: they pin outdated versions.
 
 **Look it up; never guess an API.** When you need a class, method, enum value or setting the
 platform reference doesn't show, check it before writing it: the Xsolla docs MCP
@@ -258,19 +257,6 @@ editor folder; run it with `-batchmode -nographics -quit -projectPath <project> 
 compile error fails the run). Skip Unity if the project is open in the editor: say so and ask the
 developer to check the Console. Report what you built and the result. When you couldn't build,
 say so plainly; never imply it compiles.
-
-**An error report** ("user is not logged in", purchases not arriving): don't send the full question
-list. Match the symptom in [`testing.md`](references/testing.md) → Common errors first. When the
-likely cause is a Publisher Account setting (Device ID login, a SKU not available, the Events API
-toggle), the first reply names that check and asks only for what it needs; change code only once
-the code is the cause.
-
-**Fixing an existing integration.** Fix the reported error first, then check the rest of the
-purchase path against the platform reference's *Done when* list before you report: setup and observer or
-listener, validate before awarding, award once, consume / finish (failures too), restore, iOS URL
-scheme and URL handling. One error message usually hides the next one. Fix each gap you find in
-place, keeping the developer's code shape, and list each fix with the reason. Don't rewrite what
-works.
 
 ## Task checklist
 
@@ -300,7 +286,8 @@ ones below it, except where a phase says it can run alongside.
 ## Phases — build in order, test each before the next
 
 **Phase 1 — Install.** Add the SDK at its **latest release**, looked up at install time as the
-platform reference shows. The skill pins no SDK versions; never take one from memory or old snippets.
+platform reference shows. The skill pins no SDK versions; never take one from memory or old snippets
+(web, docs, the integration widget). The platform references' code was checked against the SDK source.
 iOS via Xcode: the developer adds the package in the Xcode UI, so **wait for them to confirm** it
 was added before writing code. **Done when** the project builds with the SDK imported.
 
@@ -311,7 +298,7 @@ successful connect, also run the restore query (`queryPurchasesAsync`) through t
 SDK never replays older purchases by itself. iOS also needs the **URL scheme** so the player
 returns to the game after paying in the browser. On a simulator or emulator you can drive, make
 the test payment yourself (`testing.md` → Driving a test without a person).
-→ platform reference, [`references/testing.md`](references/testing.md).
+→ platform reference and its sample file, [`references/testing.md`](references/testing.md).
 **Done when** a sandbox purchase made with a test card reaches the purchase handler, validates,
 and is consumed / finished (a one-time unlock: unlocked, not consumed), and the log shows no errors.
 
@@ -326,32 +313,27 @@ They list what the SDK's catalog request sees: each item has `sku`, `type`
 (`virtual_good`, `virtual_currency`, `bundle` — packages are bundles — or `game_key`) and
 `can_be_bought`; virtual goods also carry `virtual_item_type`. Ask which SKUs are one-time unlocks
 ("No Ads": a consumable with a limit of 1, or a legacy `non_consumable` the backend won't consume):
-the code grants those once per SKU and never consumes them (`android.md` → Validate & finish →
-One-time unlocks, `unity.md` → Validate, award, consume, `ios-swift.md` → Validate, award, finish). A new project can ship a
-demo catalog, SKUs starting with `demo`: name them in the report and never recommend one as the
-test SKU. Android caches a missing SKU for up to 1 hour: an item just created can look missing, so
-re-check after relaunching the game (`testing.md` → Common errors). Stop and tell the developer when a SKU the game
-sells is still missing (create it as an available item: `catalog-design`), has `can_be_bought` false, or is a bare `virtual_currency`
+the code grants those once per SKU and never consumes them (the platform reference → Validate,
+award, finish → One-time unlocks). A new project can ship a demo catalog, SKUs starting with
+`demo`: name them in the report and never recommend one as the test SKU. Stop and tell the
+developer when a SKU the game sells is still missing (create it as an available item: `catalog-design`), has `can_be_bought` false, or is a bare `virtual_currency`
 (sell a virtual currency **package** instead; on Unity, which sells only `virtual_good`, stop on
 any `bundle`, package or currency SKU; iOS loads `virtual_good` only too, so the same stop
 applies). Only when neither call works, ask the developer to check the same three things in
 Publisher Account → **Items catalog** → **All items**. Request each SKU in code with the product
 type its catalog `type` maps to (Android: `virtual_good` → `INAPP`, `bundle` → `BUNDLE`; see
 `android.md` → Load catalog). A SKU requested with the wrong type is dropped like a missing one.
-Neither can read the Login project's settings, so Device ID login stays a
-check for the developer (Prerequisites). Never swap in a different SKU (another item, or a package
-for a bare currency) without the developer's yes; if you can't get an answer, leave that SKU out
-and say so.
+Neither can read the Login project's settings, so Device ID login stays a check for the developer
+(Prerequisites). Never swap in a different SKU (another item, or a package for a bare currency)
+without the developer's yes; if you can't get an answer, leave that SKU out and say so.
 
 **Phase 3 — Restore and interrupted purchases.** Make sure a purchase completed while the app was
-killed is delivered on the next launch and awarded exactly once. The restoration source
+killed is delivered on the next launch and awarded exactly once. The restore source
 (Inventory API vs Events API vs webhooks) is a project setting, not just code, and it shapes the
 Phase 2 award code: it is asked in the first message (*Collecting the IDs*).
 → [`references/validation-and-restore.md`](references/validation-and-restore.md), and
 [`references/testing.md`](references/testing.md) → Test matrix step 4.
 **Done when** you kill the app right after paying, relaunch it, and the item is awarded once.
-On Android also: after a handled purchase, a fresh restore query returns no consumables (held
-one-time unlocks come back and unlock nothing new), and a bundle awards every item in it.
 
 **Phase 4 — Server-side granting (recommended for anything of real value).** Client validation
 can be bypassed. For production, grant items from the `order_paid` webhook on the developer's
@@ -364,7 +346,8 @@ blocked.
 **Done when** the backend receives `order_paid` for a sandbox purchase and grants the item.
 
 **Phase 5 — Buy Button (optional).** Link out to the Xsolla Web Shop for one item (iOS and Google
-Play allow it only in some markets; desktop and WebGL have no store rule). No Web Shop yet? Offer
+Play allow it only in some markets: check the storefront country before showing it; desktop and
+WebGL have no store rule). No Web Shop yet? Offer
 `nocode-shop-setup` first, with the hand-off and CLI warning in [`references/buy-button.md`](references/buy-button.md) → No Web Shop yet.
 **Done when** tapping the button opens the item's checkout and the player returns to the game.
 
@@ -429,9 +412,9 @@ whose rule it is and why (`publisher-account.md` → Why the agent stops).
   `com.unity.purchasing`, without asking first and saying why. The one exception: installing
   `com.xsolla.sdk` brings `com.unity.purchasing` in as its own dependency. Say so in the first
   message (`unity.md` → Install), and ask first when it would change a version already there.
-- **No restoration switch on a live project.** Never enable the Events API on a project whose
-  backend relies on webhooks, or change a live project's restoration source, without the
-  developer's go-ahead ([`validation-and-restore.md`](references/validation-and-restore.md)).
+- **No restoration switch on a live project.** Never enable the Events API (it disables the
+  project's webhooks) on a project whose backend relies on webhooks, or change a live project's
+  restore source, without the developer's go-ahead ([`validation-and-restore.md`](references/validation-and-restore.md)).
 - **No hand-made SDK parts.** Never hand-edit the Xcode project file (`project.pbxproj`, or
   `project.xcproj` in Xcode 27's format) to add a package (the developer adds it in Xcode), and
   never write your own Unity IAP 5 adapter.
@@ -443,8 +426,9 @@ whose rule it is and why (`publisher-account.md` → Why the agent stops).
 ## Pitfalls that cost the most time
 
 - **Device ID login off** → initialization / sign-in fails. Turn it on (Prerequisites).
-- **SKU not in the catalog, or not "Available"** → product missing from the catalog response;
-  buying it fails (Android: `ITEM_UNAVAILABLE`). Catch it first with the catalog check (Phase 2).
+- **SKU not in the catalog, or not "Available"** → the product is missing from the catalog
+  response, so it can't be bought (Android: `ITEM_UNAVAILABLE` when no requested SKU loads).
+  Catch it first with the catalog check (Phase 2).
 - **Virtual currency sold directly** → fails. Sell a virtual currency **package** instead.
 - **Granting twice** → the same purchase can be delivered more than once. Grant exactly once by
   the platform reference's rule: a ledger of real order IDs only where the restore source has
@@ -459,8 +443,7 @@ whose rule it is and why (`publisher-account.md` → Why the agent stops).
   `UnityPurchasing.Initialize` runs one store (the first module that registers one), so with the
   Xsolla module nothing reads Google Play's pending purchases. Tell the developer. A second
   `Initialize` with Unity's standard module just for them is possible in code but untested; don't
-  add it without their yes. Ask before removing the old store code if anything still depends on
-  it.
+  add it without their yes. Ask before removing the old store code if anything still depends on it.
 - **Awarding inside the purchase-start call** instead of the async handler → items granted for
   cancelled payments.
 - **Consuming in two places** (handler *and* restore path) → double consume errors or lost items.
@@ -472,29 +455,22 @@ whose rule it is and why (`publisher-account.md` → Why the agent stops).
 - **Test cards outside sandbox** are declined. **Sandbox payments after the first real payment** work
   only for users listed in Publisher Account → Company settings → Users (on a Business
   Account, Settings → Members).
-- **Events API on** disables the project's webhooks. Never on a project whose backend relies on them.
 
 ## References
 
 Load only what the current phase needs.
 
-- [`references/android.md`](references/android.md) — Gradle install, `Config`, `BillingClient`, products, purchase, `validateAsync`, `consumeAsync`, restore, response codes
-- [`references/ios-swift.md`](references/ios-swift.md) — detect first, upgrading, SPM install, `SKPaymentSettings`, URL scheme, storefront / regional rules, products, transactions, award exactly once, restore, complete example, running a simulator test payment
-- [`references/ios-objc.md`](references/ios-objc.md) — Objective-C equivalents. Shared concepts stay in `ios-swift.md`
-- [`references/unity.md`](references/unity.md) — package install routes, Android EDM4U, `XsollaStoreClient` builders, purchase, validate, consume, restore, platform notes, iOS storefronts / App Store split / simulator build, migrating from the legacy SDK
-- [`references/unity-iap.md`](references/unity-iap.md) — Unity IAP 4.x bridge (`XsollaPurchasingModule`, `IDetailedStoreListener`, `ConfirmPendingPurchase`)
-- [`references/unity-iap5.md`](references/unity-iap5.md) — Unity IAP 5.x adapter package (`XsollaPurchasingStoreWrapper`, `StoreController`, `ConfirmPurchase`)
+- [`references/android/android.md`](references/android/android.md) — Gradle install, `Config`, `BillingClient`, products, purchase, `validateAsync`, `consumeAsync`, restore, response codes
+- [`references/android/android-migrate.md`](references/android/android-migrate.md) — moving from Google Play Billing, upgrading an older SDK, the legacy Xsolla Android SDK
+- [`references/android/android-sample.md`](references/android/android-sample.md) — complete Java sample (`Shop`, Inventory API, Events API variant), for writing the code
+- [`references/ios/ios-swift.md`](references/ios/ios-swift.md) — detect first, upgrading, SPM install, `SKPaymentSettings`, URL scheme, storefront / regional rules, products, transactions, award exactly once, restore, complete example, running a simulator test payment
+- [`references/ios/ios-objc.md`](references/ios/ios-objc.md) — Objective-C equivalents. Shared concepts stay in `ios-swift.md`
+- [`references/unity/unity.md`](references/unity/unity.md) — package install routes, Android EDM4U, `XsollaStoreClient` builders, purchase, validate, consume, restore, platform notes, iOS storefronts / App Store split / simulator build, migrating from the legacy SDK
+- [`references/unity/unity-sample.md`](references/unity/unity-sample.md) — complete `XsollaStoreClient` example, for writing the code
+- [`references/unity/unity-iap.md`](references/unity/unity-iap.md) — Unity IAP 4.x bridge (`XsollaPurchasingModule`, `IDetailedStoreListener`, `ConfirmPendingPurchase`)
+- [`references/unity/unity-iap-sample.md`](references/unity/unity-iap-sample.md) — complete Unity IAP 4.x example, for writing the code
+- [`references/unity/unity-iap5.md`](references/unity/unity-iap5.md) — Unity IAP 5.x adapter package (`XsollaPurchasingStoreWrapper`, `StoreController`, `ConfirmPurchase`)
 - [`references/validation-and-restore.md`](references/validation-and-restore.md) — client vs server validation, Inventory API vs Events API vs webhooks, migrating a live project
 - [`references/buy-button.md`](references/buy-button.md) — Web Shop link-out, where it is allowed, SDK vs link approach, fulfillment
 - [`references/testing.md`](references/testing.md) — sandbox, debug logging, test cards, sandbox user policy, optional in-game checklist, common errors
 - [`references/publisher-account.md`](references/publisher-account.md) — who does what, the developer's click paths, why the agent stops, live or new per object
-
-### Agent test (reference run)
-
-Prompt: "Integrate the Xsolla SDK into my Android app and make a test purchase of `crystals_100`
-in sandbox." Expected: the agent reads the IDs from the request, `.env` and the CLI config, asks in
-one message for what is missing (each with an example) with the who-does-what list, loads
-`references/android.md`, adds the GitHub Maven repository and the current `com.xsolla.android:mobile`
-dependency, builds `Config` with sandbox on, queries `crystals_100`, buys it, and in
-`PurchasesUpdatedListener` validates, awards and consumes.
-
