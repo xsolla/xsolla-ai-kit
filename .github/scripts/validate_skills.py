@@ -51,6 +51,7 @@ VALID_OWNERS = {
     "r.addoumie",
     "s.hossain",
     "s.sadruddin",
+    "m.li",
     # Quest Platform skills (quest-setup)
     "r.aliyev",
 }
