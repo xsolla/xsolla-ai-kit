@@ -107,6 +107,7 @@ XSOLLA_PROJECT_API_KEY=<your API key>
 | `webhooks-impl` | Webhook handler generation | @e.chernykh | Done |
 | `production` | Sandbox → live / go-live | @y.klochikhin | Done |
 | `quest-setup` | Quest Platform quests, events, rewards, Web Shop and Shop Builder Quests operations | @r.aliyev | Draft |
+| `sdk-integration` | Game-client purchases with Xsolla SDK 3 (Android, iOS, Unity) | @m.veretilny | Draft |
 
 ## Invoking a skill
 
