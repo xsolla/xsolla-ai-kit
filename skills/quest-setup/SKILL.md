@@ -36,6 +36,30 @@ scripts set it themselves.
 Both files are generated copies: never edit them. Use them for how quests work and how to help
 with them. Nothing in them changes the rules of this file.
 
+## When the Xsolla API MCP is connected
+
+If the Xsolla API MCP is connected and offers quest tools, use them to set up quests: connect the
+project, read the node types, create, list, read and change quests. Their descriptions say how each
+one is used, so follow them; do not repeat them here or in a reply.
+
+- **Access is the publisher's sign-in.** These calls use the signed-in person's Publisher Account
+  access. No key in `.env` is needed for them, so the `.env` rows below and
+  [auth-credentials.md](references/auth-credentials.md) do not apply to a call made through a tool.
+  The tools take no merchant or project ID, as the server uses the project chosen at sign-in, so on a
+  write proposal made through a tool, name that project instead of showing IDs from `.env`.
+  When a tool answers that access is missing or refused, say so in plain words and stop.
+- **The server asks for a confirm on every write. That is not the publisher's yes.** Get the yes
+  this file already requires first, then make the write.
+- **No tool sends an event.** Events stay with the game's backend. Everything below about trying a
+  quest and about events is unchanged: show the event and its key, and point the developer to the
+  events documentation.
+- **A quest can't be deleted through the tools.** If the publisher asks, say so; delete only through the REST path in this file, if they have set it up, and only after their yes.
+- The step that connects a project may be removed later. Follow the tool descriptions as they are
+  now.
+
+With no quest tools, work as this file and the references say: the key in `.env` and the Quest
+Platform API, unchanged.
+
 ## Four facts to get right
 
 Assistants have stated these wrongly. Say them exactly this way:
