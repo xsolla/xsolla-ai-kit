@@ -58,3 +58,5 @@ The shop opens in the first language of the site language list. This skill does 
 ## Out of scope
 
 Catalog and LiveOps text. Prices and regional availability. Legal copy. Text baked into images. Publishing the site. Changing the language the shop opens in.
+
+Text inside a JSON UI block, such as a store section that `shop-builder-assembly` builds. That block keeps its text in the block itself (`t:` IDs), not in the `L:` store that `get-localization` reads, so the scripts here don't see it. Tell the user which JSON UI blocks keep their text in one locale. Their locales are set in the block's Document with `replace-json-ui-block-layout`, as `shop-builder-assembly`'s [JSON UI](../shop-builder-assembly/references/json-ui.md) says.

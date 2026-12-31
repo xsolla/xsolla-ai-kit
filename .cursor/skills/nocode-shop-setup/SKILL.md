@@ -94,6 +94,13 @@ built.
    such as Figma, is available in this session: a setup log from an earlier session is not
    proof. When one is missing, say in the first message what that changes: no visual
    review without a signed-in browser, an HTML mockup instead of Figma.
+7. **JSON UI for the store sections.** A store's sections are JSON UI blocks (UI as
+   data), built with the `xsolla shopbuilder *-json-ui-*` commands. Run
+   `xsolla shopbuilder get-json-ui-env --slug <slug> --json` on the target site, or on
+   another site of the project for a new one. When it is refused, say in the first
+   message that the plan uses the standard store block instead. Rules and the case of a
+   project with no site yet: `shop-builder-assembly`'s
+   [JSON UI](../shop-builder-assembly/references/json-ui.md).
 
 ## Store or game home
 

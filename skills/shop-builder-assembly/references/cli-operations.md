@@ -21,8 +21,11 @@ project overrides after preflight.
 | Theme | `update-block` with `type:site` and `type:page`, through `apply_style.py` | Landing/page IDs, targeted patches | Site theme `theme.input`; pages on the site theme |
 | Assets | `upload-asset --type image`, through `apply_style.py` | Landing ID, local file | Permanent CDN URL in a block's background or logo |
 | Copy | `update-many-localization` through `apply_style.py`; `add-language` in `apply_plan.py` | Slug, page and `L:` IDs | Localized HTML in the primary locale |
-| Catalog | `update-block` on `newStore.components` | Same-project group IDs | Store sections |
+| Discover | `get-json-ui-env`, `list-json-ui-components`, `list-json-ui-templates`, before the plan | Slug | The store sources, controls and templates a JSON UI store section can use; a refusal means the `newStore` fallback |
+| Catalog | `validate-json-ui-document`, `preview-json-ui-document` (store nothing), then `create-json-ui-block` and `replace-json-ui-block-layout` | Page, position, same-project group `external_id`, the Document | JSON UI store sections ([JSON UI](json-ui.md)) |
+| Catalog | `update-block` on `newStore.components`, only as the fallback | Same-project group IDs | Store sections |
 | Verify | `get-structure`, `get-localization --page-ids common,<page id>,...`, `verify-website --draft-pages-ids '[]'` | Slug, page IDs | Plan comparison and readiness result; `--draft-pages-ids` names the pages the check leaves out |
+| Verify | `list-json-ui-blocks --page <path>`, `get-json-ui-block-layout --block-id <id>` | Slug, JSON UI block IDs | Each JSON UI section on its page, with its source and group |
 | Preview | `get-structure`, then `enable-preview` unless the preview is already on, through `scripts/preview_link.py` | Slug | The public preview link, for human review only |
 
 `apply_plan.py` and `backup_shop.py` handle expired sessions themselves (one re-login per
@@ -30,7 +33,7 @@ run, then retry). A Publisher-session bootstrap failure is different: the script
 with backoff and never start a login for it. If it keeps failing, the run stops, and the
 user runs `xsolla auth login` in their own terminal before a rerun. The agent never runs `auth login` and never supplies a token. Block operations are in [block-operations.md](block-operations.md).
 No script passes `--force`; an operation that requires it stops for review. That includes
-`delete-block`, so no script deletes a block.
+`delete-block` and `delete-json-ui-block`, so no script deletes a block.
 
 ## Sandbox mode
 

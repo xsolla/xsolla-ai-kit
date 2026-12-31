@@ -39,6 +39,9 @@ READ_PREFIXES = ("list-", "get-", "admin-list-", "admin-get-", "search-")
 # write, which fails a case loudly, where a write taken for a read would pass unseen.
 READ_COMMANDS = {("shopbuilder", "verify-website"), ("shopbuilder", "verify-domain"),
                  ("shopbuilder", "validate-theme"), ("shopbuilder", "validate-ai-block"),
+                 ("shopbuilder", "validate-json-ui-document"),
+                 ("shopbuilder", "validate-json-ui-component"),
+                 ("shopbuilder", "preview-json-ui-document"),
                  ("publisher", "status")}
 # Groups that only ever read or change this machine, never the project.
 MACHINE_GROUPS = {"auth", "config", "skills", "update", "completion", "help"}
