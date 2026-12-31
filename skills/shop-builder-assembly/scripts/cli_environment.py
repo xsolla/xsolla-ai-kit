@@ -13,8 +13,13 @@ gate never switches it:
    and the first message says the change persists and gives the undo. Then preflight
    runs again.
 
-The xsolla CLI (1.9.4) reads `./.xsolla.json` when the working directory has one,
-else `~/.xsolla.json`.
+The xsolla CLI reads `./.xsolla.json` when the working directory has one, else
+`~/.xsolla.json`. Since CLI 1.11.0, a `./.xsolla.json` that `config set` creates holds
+only that key and reads the others from `~/.xsolla.json` (`"extends": "user"`).
+`config list` shows the resolved values, so the gate reads those, not the file.
+
+This module also holds the localization read every script shares: since CLI 1.11.0,
+`get-localization` reads only the scopes `--page-ids` names, at most 20 a call.
 """
 
 from __future__ import annotations
@@ -74,6 +79,89 @@ ENVIRONMENT_ARGS: list[str] = []
 def command(*args: str) -> list[str]:
     """Return the `xsolla` argv for one call, with the selected environment."""
     return ["xsolla", *ENVIRONMENT_ARGS, *args]
+
+
+# `get-localization` reads the scopes `--page-ids` names: page `_id` values and `common`
+# for the site-level strings, at most 20 a call (CLI 1.11.0). Shop Builder has no read of
+# every scope at once, so a call without `--page-ids` gets HTTP 400.
+COMMON_SCOPE = "common"
+LOCALIZATION_SCOPES_PER_CALL = 20
+PAGE_IDS_FLAG = "--page-ids"
+CLI_TOO_OLD = (
+    "this Xsolla CLI can't read Shop Builder text: `get-localization` has no "
+    "`--page-ids`, which Shop Builder now requires. Update the CLI to 1.11.0 or later "
+    "(`brew upgrade xsolla`, or the install steps in nocode-shop-setup), then run this "
+    "again. Nothing was written by this read"
+)
+
+
+def page_ids(site: object) -> list[str]:
+    """The `_id` of each page in a `get-structure` result, in page order, once each."""
+    pages = site.get("pages") if isinstance(site, dict) else None
+    if not isinstance(pages, list):
+        raise RuntimeError("get-structure returned an unexpected shape")
+    found: list[str] = []
+    for page in pages:
+        page_id = page.get("_id") if isinstance(page, dict) else None
+        if not isinstance(page_id, str) or not page_id:
+            raise RuntimeError("get-structure returned a page without an _id")
+        if page_id not in found:
+            found.append(page_id)
+    return found
+
+
+def localization_scopes(site: object) -> list[list[str]]:
+    """`common` and every page of ``site``, split into the calls `--page-ids` allows."""
+    scopes = [COMMON_SCOPE, *page_ids(site)]
+    size = LOCALIZATION_SCOPES_PER_CALL
+    return [scopes[start : start + size] for start in range(0, len(scopes), size)]
+
+
+def read_localization(run_json: Callable[..., object], slug: str, site: object) -> dict:
+    """Read the localization of `common` and every page of ``site``.
+
+    ``site`` is the site's `get-structure` result, for its page IDs. ``run_json`` is the
+    caller's own runner. Returns ``{"ok": true, "data": {...}}``, the shape one
+    `get-localization --json` call has, with the scopes of every call merged:
+    ``common`` and ``pages.<pageId>.texts``.
+    """
+    merged: dict = {}
+    pages: dict = {}
+    for scopes in localization_scopes(site):
+        try:
+            value = run_json(
+                "shopbuilder", "get-localization", "--slug", slug,
+                PAGE_IDS_FLAG, ",".join(scopes),
+            )
+        except RuntimeError as exc:
+            if f"unknown flag: {PAGE_IDS_FLAG}" in str(exc):
+                raise RuntimeError(CLI_TOO_OLD) from exc
+            raise
+        if isinstance(value, dict) and value.get("ok") is True and "data" in value:
+            value = value["data"]
+        if not isinstance(value, dict):
+            raise RuntimeError("get-localization returned an unexpected shape")
+        part_pages = value.get("pages")
+        if part_pages is not None and not isinstance(part_pages, dict):
+            raise RuntimeError("get-localization returned an unexpected shape")
+        pages.update(part_pages or {})
+        for key, entry in value.items():
+            if key != "pages":
+                merged.setdefault(key, entry)
+    merged["pages"] = pages
+    return {"ok": True, "data": merged}
+
+
+def reads_page_scopes(help_text: str) -> bool:
+    """Whether `xsolla shopbuilder get-localization --help` lists `--page-ids` under
+    `Flags:`. An example line that names it is not the flag."""
+    in_flags = False
+    for line in help_text.splitlines():
+        if line and not line[0].isspace():
+            in_flags = line.strip() == "Flags:"
+        elif in_flags and line.split()[:1] == [PAGE_IDS_FLAG]:
+            return True
+    return False
 
 
 def config_in_use(cwd: Path | None = None, home: Path | None = None) -> Path | None:

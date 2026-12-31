@@ -31,6 +31,7 @@ SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, SCRIPTS_DIR)
 
+import cli_environment
 from apply_plan import (
     backup_structure,
     check_cli_context,
@@ -211,8 +212,9 @@ def check_reports(reports: list[dict], paths: list[Path], approved: dict, slug: 
             raise RuntimeError(f"{path} is not a run under the approved plan")
 
 
-def localization(slug: str) -> object:
-    return data(run_json("shopbuilder", "get-localization", "--slug", slug))
+def localization(slug: str, site: dict) -> object:
+    """The text of `common` and every page of ``site`` (the site's `get-structure`)."""
+    return data(cli_environment.read_localization(run_json, slug, site))
 
 
 def texts_without(loc: object, lids: frozenset) -> dict:
@@ -220,12 +222,19 @@ def texts_without(loc: object, lids: frozenset) -> dict:
 
 
 def write_changes(
-    slug: str, landing_id: str, changes: dict, what: str, may_drop: frozenset = frozenset()
+    slug: str,
+    landing_id: str,
+    site: dict,
+    changes: dict,
+    what: str,
+    may_drop: frozenset = frozenset(),
 ) -> dict:
     """Send one `update-block` batch, then return the saved structure. Stops if the
-    site's text changed: a patch that hits a string deletes it. ``may_drop`` are the
-    strings of items the batch removes, which the server may delete with them."""
-    text_before = texts_without(localization(slug), may_drop)
+    site's text changed: a patch that hits a string deletes it. ``site`` is the
+    structure before the batch, for the page IDs the text is read by; a batch adds no
+    page. ``may_drop`` are the strings of items the batch removes, which the server
+    may delete with them."""
+    text_before = texts_without(localization(slug, site), may_drop)
     run_json(
         "shopbuilder",
         "update-block",
@@ -235,7 +244,7 @@ def write_changes(
         json.dumps(changes, separators=(",", ":")),
     )
     saved = structure(slug)
-    if texts_without(localization(slug), may_drop) != text_before:
+    if texts_without(localization(slug, site), may_drop) != text_before:
         raise RuntimeError(
             f"the site's text changed during the {what} patch; stop and compare "
             "get-localization with the backup"
@@ -282,7 +291,7 @@ def theme_phase(
     recalculated = None
     calculated_before = (current.get("theme") or {}).get("calculatedTheme")
     if changes:
-        current = write_changes(slug, landing_id, changes, "theme")
+        current = write_changes(slug, landing_id, current, changes, "theme")
         saved_inputs = (current.get("theme") or {}).get("input") or {}
         missing = [
             key
@@ -510,7 +519,7 @@ def images_phase(
         results.append(entry)
 
     if changes:
-        saved = write_changes(slug, landing_id, changes, "image")
+        saved = write_changes(slug, landing_id, current, changes, "image")
         blocks = {
             block.get("_id"): block
             for page in saved.get("pages", [])
@@ -642,7 +651,7 @@ def copy_phase(
     if not texts and not faq and not seo and not buttons:
         return [], [], current
     locale = copy_plan["locale"]
-    before = localization(slug)
+    before = localization(slug, current)
     references = text_references(current)
     writes: dict[str, dict[str, dict]] = {}
     expected: dict[tuple[str, str], str] = {}
@@ -905,9 +914,11 @@ def copy_phase(
             json.dumps({"locale": locale, "perScopeValues": writes}, separators=(",", ":")),
         )
     if structural:
-        current = write_changes(slug, landing_id, structural, "FAQ", frozenset(may_drop))
+        current = write_changes(
+            slug, landing_id, current, structural, "FAQ", frozenset(may_drop)
+        )
     if writes or structural:
-        after = flat_texts(localization(slug))
+        after = flat_texts(localization(slug, current))
         old = flat_texts(before)
         written = {(scope, lid) for scope, ids in writes.items() for lid in ids}
         outside = sorted(
@@ -1010,7 +1021,7 @@ def main() -> int:
         saved_text = json.loads(
             (args.backup_dir / "localization.json").read_text(encoding="utf-8")
         )
-        if flat_texts(localization(slug)) != flat_texts(data(saved_text)):
+        if flat_texts(localization(slug, current)) != flat_texts(data(saved_text)):
             raise RuntimeError(
                 "the site's text changed after the backup, for example in the editor; "
                 "back up again"

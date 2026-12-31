@@ -19,7 +19,7 @@ Not for creating the store (`shop-builder-assembly`) or for prices. Catalog and 
 - Shop Builder auth is `xsolla auth login` (OAuth2 + PKCE) only. On "audience required", retry `--audience https://api.xsolla.com`. Do not pass a session token by hand.
 - `XSOLLA_MERCHANT_ID`, `XSOLLA_PROJECT_ID`.
 - Use the returned domain. `create-website --slug voidwall` yields `voidwall-45e0`. Localization commands take that domain as `--slug`. `--landing-id` is the landing's Mongo `_id` from `get-structure`. A slug there 500s.
-- `scripts/preflight.sh` checks `shopbuilder get-localization`, `update-many-localization`, and `get-block`.
+- `scripts/preflight.sh` checks `shopbuilder get-localization`, `update-many-localization`, and `get-block`, and that `get-localization --help` lists `--page-ids`. That flag came with Xsolla CLI 1.11.0, and Shop Builder now refuses a text read without it.
 - No sandbox. The scripts never pass `--sandbox`.
 
 ## Steps
@@ -38,7 +38,7 @@ Fails if the CLI is the wrong binary, a subcommand is missing, or the session is
 scripts/export-backup.sh <domain> l10n/backup/<timestamp>
 ```
 
-This reads the live site with `get-structure` and `get-localization` and writes those two files. It does not change the site. Re-run it every time. A Publisher Account edit since the last export makes the diff a lie. The project check runs before a write, not before this read.
+This reads the live site with `get-structure` and `get-localization` and writes those two files. `read_localization.py` reads the text: `common` and each page `_id` from `structure.json`, at most 20 scopes a call, merged into one `localization.json`. It does not change the site. Re-run it every time. A Publisher Account edit since the last export makes the diff a lie. The project check runs before a write, not before this read.
 
 ### 3. Extract
 
@@ -123,7 +123,7 @@ scripts/verify.sh <domain> <target-locale> --json
 
 `verify.sh` asks the store. Exit non-zero if a written string is missing or the language is not enabled. It reports which language is first. It does not fail because the new language is not first.
 
-`get-structure` returns ids, not text. `get-localization` is the read-back. `get-block --slug <domain> --block-id <id>` inlines localized strings.
+`get-structure` returns ids, not text. `get-localization` is the read-back. `verify.sh` reads `common` and the pages of the strings it checks. `get-block --slug <domain> --block-id <id>` inlines localized strings.
 
 ## No sandbox
 

@@ -226,7 +226,10 @@ def main() -> int:
         websites = run_json("shopbuilder", "list-websites")
         landing = run_json("shopbuilder", "get-landing", "--slug", args.slug)
         structure = run_json("shopbuilder", "get-structure", "--slug", args.slug)
-        localization = run_json("shopbuilder", "get-localization", "--slug", args.slug)
+        # Every scope the site has: `common` and each page, at most 20 a call.
+        localization = cli_environment.read_localization(
+            run_json, args.slug, data(structure)
+        )
         assets = run_json(
             "shopbuilder", "list-assets", "--landing-id", landing_id(structure)
         )

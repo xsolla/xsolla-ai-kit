@@ -2,7 +2,7 @@
 name: shop-builder-assembly
 description: >-
   Assembles a Shop Builder storefront from a validated shop brief: pages, layout,
-  navigation, standard blocks, localization, catalog links, theme and copy, with mobile,
+  navigation, blocks, JSON UI store sections, localization, theme and copy, with mobile,
   PC and live-service presets. Reached through nocode-shop-setup after
   description-to-shop; not an entry point. Prefer it over adding single blocks. Not for
   a coded storefront (shop-setup). Not for XLA Pages on x.la; use `xla-pages`.
@@ -54,6 +54,11 @@ themes, fonts, backgrounds, text and store sections. Before applying, read the
 
 The official inventory is authoritative; its mappings and presets remain provisional
 until [expert-review.md](references/expert-review.md) records approval.
+
+**Store sections are JSON UI.** Build each store section of a new webshop as a JSON UI
+block with the `xsolla shopbuilder *-json-ui-*` commands, and plan it that way. The
+standard `newStore` block is the fallback, named in the plan, when the site's JSON UI
+reads are refused or can't render the section. Follow [JSON UI](references/json-ui.md).
 
 ## Non-negotiable safety gate
 
@@ -132,7 +137,8 @@ a fresh backup, as [CLI operations](references/cli-operations.md) describes.
 1. **Pages** — create all page paths before linking navigation. On a redesign site
    (`features.redesign` in `get-structure`, true for every new site) a page that gets the
    store is made with `add-page --type topup`: that page type comes with a store, and a
-   redesigned store can't be added later.
+   redesigned store can't be added later. A page whose plan has no `newStore`, because
+   its store sections are JSON UI, is made with the default type.
 2. **Site layout** — after page/template creation, add `common-layout` only if the
    site has none, with `create-block --slug <slug> --page-id <page id> --module
    common-layout`; adding it earlier suppresses some template headers and footers.
@@ -144,7 +150,9 @@ a fresh backup, as [CLI operations](references/cli-operations.md) describes.
 3. **Navigation** — resolve page IDs and add internal links only after pages exist.
 4. **Blocks** — add/move/update blocks page by page; resolve IDs after each structural
    change and use targeted patches rather than replacing `values` or `components`.
-5. **Catalog links** — configure `newStore` sections after this project's groups and SKUs
+5. **Catalog links** — store sections are JSON UI blocks, created and checked last, after
+   step 8, as [JSON UI](references/json-ui.md) describes. When the plan falls back
+   to `newStore`, configure its sections after this project's groups and SKUs
    are verified. Localize a section title before enabling its `L:` ID. On a redesigned
    store `apply_plan.py` points its first sections at the plan's groups and drops the
    rest; a store with fewer sections than the plan is left as it is and reported. The
@@ -166,14 +174,19 @@ If the CLI lacks an operation, stop it, record the gap, and file a CLI/API ticke
 
 ## Verification and handoff
 
-- Re-read structure and localization after assembly. Run
+- Re-read structure and localization after assembly. `get-localization` reads only the
+  scopes `--page-ids` names: `common` and page `_id` values from `get-structure`, at most
+  20 a call, so a larger site takes several calls. Run
   `scripts/verify_structure.py --plan <the last applied plan> --structure
   <post-apply-structure.json>` for the deterministic structural comparison: run 2's plan
-  for a new site, `approved-plan.json` otherwise.
+  for a new site, `approved-plan.json` otherwise. Run it before the JSON UI step, then
+  check the JSON UI sections as [JSON UI](references/json-ui.md#verify) says.
 - Check every requested locale, page path, navigation target, block order, catalog
   group, and asset URL.
-- Run `xsolla shopbuilder verify-website --slug <slug> --draft-pages-ids '["<page id>"]'`.
-  The flag is required: a JSON array with the `_id` of every page in `get-structure`.
+- Run `xsolla shopbuilder verify-website --slug <slug> --draft-pages-ids '[]'`.
+  `--draft-pages-ids` lists the pages to leave out of the check, so the empty list
+  checks every page. Never put the built pages in it: that skips them. Without the flag,
+  the check skips the pages marked as draft.
 - Make the preview link for the visual review with `scripts/preview_link.py --plan
   approved-plan.json`. It switches the public preview on with `enable-preview`, or
   reuses the one that is on, and prints the link; the plan's yes covers it, because the
@@ -210,6 +223,10 @@ missing, catalog/project IDs do not match, or the plan requires an unverified bl
 Preserve completed safe work and explain the smallest action needed to continue.
 
 ## Known limitations
+
+- The scripts don't know JSON UI blocks yet. Their plans have no JSON UI section, so the
+  JSON UI step runs after the last scripted run, and a later render lists a JSON UI block
+  as a removal that needs a new yes ([JSON UI](references/json-ui.md#when-the-json-ui-step-runs)).
 
 - A site made from a Publisher Account template keeps its header and footer in the site
   layout. Assembly builds on it with any preset: the template's hero and daily rewards

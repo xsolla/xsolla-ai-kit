@@ -217,6 +217,7 @@ class ApplyStyleRunTests(unittest.TestCase):
     def cli(self, *args: str) -> dict:
         self.calls.append(args)
         if args[1] == "get-localization":
+            assert "--page-ids" in args, args  # required since CLI 1.11.0
             return {"ok": True, "data": copy.deepcopy(self.text)}
         if args[1] != "update-block":
             raise AssertionError(f"unexpected command {args}")
@@ -598,6 +599,7 @@ class ApplyImagesRunTests(unittest.TestCase):
     def cli(self, *args: str) -> dict:
         self.calls.append(args)
         if args[1] == "get-localization":
+            assert "--page-ids" in args, args  # required since CLI 1.11.0
             return {"ok": True, "data": {}}
         if args[1] == "upload-asset":
             url = f"https://cdn.example/{Path(args[args.index('--file') + 1]).name}"
@@ -1039,6 +1041,7 @@ class ApplyCopyRunTests(unittest.TestCase):
     def cli(self, *args: str) -> dict:
         self.calls.append(args)
         if args[1] == "get-localization":
+            assert "--page-ids" in args, args  # required since CLI 1.11.0
             return {"ok": True, "data": copy.deepcopy(self.text)}
         if args[1] == "upload-asset":
             url = f"https://cdn.example/{Path(args[args.index('--file') + 1]).name}"

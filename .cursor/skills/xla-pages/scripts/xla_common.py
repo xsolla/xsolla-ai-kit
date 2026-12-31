@@ -385,6 +385,41 @@ def read_site(slug: str) -> tuple[dict, dict]:
     return get_structure(slug), get_connections(slug)
 
 
+# `get-localization` reads the scopes `--page-ids` names (CLI 1.11.0): page `_id` values and
+# `common`, at most 20 a call. Shop Builder has no read of every scope at once, so a site with
+# more pages is read in several calls.
+LOCALIZATION_SCOPES_PER_CALL = 20
+CLI_TOO_OLD = ("this Xsolla CLI's get-localization has no --page-ids, which Shop Builder now "
+               "requires: update the CLI to 1.11.0 or later (`brew upgrade xsolla`), then run this again")
+
+
+def get_localization(slug: str, structure: dict) -> dict:
+    """`common` and every page of ``structure``, merged into the `{common, pages}` shape of one call."""
+    page_ids = list(dict.fromkeys(
+        page["_id"] for page in structure.get("pages", [])
+        if isinstance(page, dict) and isinstance(page.get("_id"), str) and page["_id"]
+    ))
+    scopes = ["common", *page_ids]
+    merged: dict = {}
+    pages: dict = {}
+    for start in range(0, len(scopes), LOCALIZATION_SCOPES_PER_CALL):
+        chunk = ",".join(scopes[start:start + LOCALIZATION_SCOPES_PER_CALL])
+        try:
+            value = run_json("shopbuilder", "get-localization", "--slug", slug, "--page-ids", chunk)
+        except CliError as exc:
+            if "unknown flag: --page-ids" in str(exc):
+                raise CliError(CLI_TOO_OLD) from None
+            raise
+        if not isinstance(value, dict) or not isinstance(value.get("pages", {}), dict):
+            raise CliError("get-localization returned an unexpected shape")
+        pages.update(value.get("pages") or {})
+        for key, entry in value.items():
+            if key != "pages":
+                merged.setdefault(key, entry)
+    merged["pages"] = pages
+    return merged
+
+
 def get_page_seo(slug: str, page_id: str) -> dict:
     """A page's SEO as the server resolves it: the page structure plus the site localization.
 

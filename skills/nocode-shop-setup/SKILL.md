@@ -52,7 +52,8 @@ built.
    [CLI setup](references/cli-setup.md). Never ask for a pasted API key, or for a
    Publisher Account link to make one, instead. Then run `xsolla update --check`; when it
    can't tell (it has reported "not published") and the CLI came from Homebrew, run
-   `brew upgrade xsolla`. Refresh the kit with
+   `brew upgrade xsolla`. This path needs CLI 1.11.0 or later: Shop Builder now reads page
+   text only by scope (`get-localization --page-ids`), which older CLIs can't. Refresh the kit with
    `xsolla skills install --global --source ai-kit`. Name both versions in the first
    message. The checks below are read-only, except the CLI switch in check 2.
 2. **The project and sandbox mode.** Take the merchant and project from the Publisher
@@ -79,16 +80,27 @@ built.
    partner's template site; see **Store or game home**.
 4. **The game.** Read the user's store listing link, if they gave one: name, platforms,
    developer, description, icon and screenshots.
-5. **The catalog, LiveOps and Login projects.** Read the project's catalog groups,
-   items, bundles and LiveOps with the read-only `xsolla catalog` and `xsolla liveops`
-   list commands, and its Login projects. Draft `catalog-design`'s proposal now, so its
-   questions go in the batch instead of a second round.
+5. **The catalog, LiveOps and Login projects.** Read the project's catalog groups
+   (`xsolla catalog list-item-groups`), items, bundles and LiveOps with the read-only
+   list commands that take the project key (`xsolla catalog list-items`, `list-bundles`,
+   `admin-list-currency`, `admin-list-currency-packages`, and `xsolla liveops`), and its
+   Login projects. Since CLI 1.11.0 the storefront list commands (`list-all-items`,
+   `list-catalog-*`) need a player's token in `XSOLLA_TOKEN`: don't use them here. Draft
+   `catalog-design`'s proposal now, so its questions go in the batch instead of a second
+   round.
 6. **Browser and design tools in this session.** Find the browser that is signed in to
    Publisher Account (a built-in browser, Claude in Chrome, or another extension) and use
    it for every browser step; don't ask which one. Check that the mockup's design tool,
    such as Figma, is available in this session: a setup log from an earlier session is not
    proof. When one is missing, say in the first message what that changes: no visual
    review without a signed-in browser, an HTML mockup instead of Figma.
+7. **JSON UI for the store sections.** A store's sections are JSON UI blocks (UI as
+   data), built with the `xsolla shopbuilder *-json-ui-*` commands. Run
+   `xsolla shopbuilder get-json-ui-env --slug <slug> --json` on the target site, or on
+   another site of the project for a new one. When it is refused, say in the first
+   message that the plan uses the standard store block instead. Rules and the case of a
+   project with no site yet: `shop-builder-assembly`'s
+   [JSON UI](../shop-builder-assembly/references/json-ui.md).
 
 ## Store or game home
 

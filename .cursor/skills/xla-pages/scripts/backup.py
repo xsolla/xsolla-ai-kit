@@ -40,7 +40,7 @@ def main() -> int:
         common.check_cli_context(config)
         structure, connections = common.read_site(config["site_slug"])
         common.check_target(structure, config, for_write=False)
-        localization = common.run_json("shopbuilder", "get-localization", "--slug", config["site_slug"])
+        localization = common.get_localization(config["site_slug"], structure)
     except (ValueError, common.CliError) as exc:
         print(json.dumps({"ok": False, "error": str(exc)}, indent=2))
         return 1

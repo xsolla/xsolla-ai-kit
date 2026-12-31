@@ -47,7 +47,7 @@ scripts/apply.sh <domain> ja-JP --commit --confirm-overwrites
 scripts/verify.sh <domain> ja-JP
 ```
 
-`export-backup.sh` reads the live site with `get-structure` and `get-localization` and writes those two files. It does not change the site. Before any write, the CLI's configured project must match `XSOLLA_MERCHANT_ID` and `XSOLLA_PROJECT_ID`. The scripts read the IDs only from the environment; on the Shop Builder path, set them from `xsolla config list --json` for each run. The slug must also appear in that project's `list-websites` result. `get-structure` is not that check.
+`export-backup.sh` reads the live site with `get-structure` and `get-localization` and writes those two files. It does not change the site. Since Xsolla CLI 1.11.0, `get-localization` reads only the scopes named in `--page-ids`: `common` and page `_id`s, at most 20 a call. The scripts pass them; `preflight.sh` stops an older CLI. Before any write, the CLI's configured project must match `XSOLLA_MERCHANT_ID` and `XSOLLA_PROJECT_ID`. The scripts read the IDs only from the environment; on the Shop Builder path, set them from `xsolla config list --json` for each run. The slug must also appear in that project's `list-websites` result. `get-structure` is not that check.
 
 `--commit` enables the language with `add-language`, then writes the copy. It runs `add-language` only after the project check, the `list-websites` check and the pre-write export. If the pre-write export already lists the locale, `add-language` is skipped. A 400 with the message "language is taken" is also success. Any other failure stops the run before any copy is written. If the copy write fails after this run enabled the language, the run prints the `delete-language` command for it. Show it to the user. This skill does not run it.
 
@@ -58,3 +58,5 @@ The shop opens in the first language of the site language list. This skill does 
 ## Out of scope
 
 Catalog and LiveOps text. Prices and regional availability. Legal copy. Text baked into images. Publishing the site. Changing the language the shop opens in.
+
+Text inside a JSON UI block, such as a store section that `shop-builder-assembly` builds. That block keeps its text in the block itself (`t:` IDs), not in the `L:` store that `get-localization` reads, so the scripts here don't see it. Tell the user which JSON UI blocks keep their text in one locale. Their locales are set in the block's Document with `replace-json-ui-block-layout`, as `shop-builder-assembly`'s [JSON UI](../shop-builder-assembly/references/json-ui.md) says.

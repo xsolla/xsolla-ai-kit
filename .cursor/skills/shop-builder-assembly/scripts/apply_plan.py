@@ -276,6 +276,11 @@ def structure(slug: str) -> dict:
     return value
 
 
+def site_localization(slug: str, site: dict) -> object:
+    """`get-localization` of `common` and every page of ``site`` (its `get-structure`)."""
+    return cli_environment.read_localization(run_json, slug, site)
+
+
 PUBLISHED_SITE = (
     "the target site is published. Nothing was written. Assembly writes only to an "
     "unpublished site: build on another slug, or unpublish this one in Publisher Account "
@@ -798,7 +803,7 @@ def seed_default_texts(ctx: ApplyContext, block_id: str, page_id: str, defaults:
             f"new block {block_id}: its default texts are in "
             f"{sorted({l for b in texts.values() for l in b})}, none enabled on {ctx.slug}"
         )
-    localization = run_json("shopbuilder", "get-localization", "--slug", ctx.slug)
+    localization = site_localization(ctx.slug, current)
     for locale in locales:
         per_scope: dict[str, dict] = {}
         for text_id, by_locale in texts.items():
@@ -817,7 +822,7 @@ def seed_default_texts(ctx: ApplyContext, block_id: str, page_id: str, defaults:
             "--data",
             json.dumps(payload, sort_keys=True, separators=(",", ":")),
         )
-    saved = data(run_json("shopbuilder", "get-localization", "--slug", ctx.slug))
+    saved = data(site_localization(ctx.slug, current))
     missing = sorted(
         text_id
         for text_id, by_locale in texts.items()
@@ -943,7 +948,7 @@ def apply_localization(item: dict, ctx: ApplyContext) -> dict:
         raise RuntimeError(f"block {block_id} is no longer on the site")
     page, _, block = found
     languages = current.get("languages") or []
-    localization = run_json("shopbuilder", "get-localization", "--slug", ctx.slug)
+    localization = site_localization(ctx.slug, current)
     for locale, texts in item["translations"].items():
         # Backstop: planning already rejects a locale the backup did not have.
         if locale not in languages:
@@ -983,7 +988,7 @@ def apply_card_text(item: dict, ctx: ApplyContext) -> dict:
         raise RuntimeError(f"block {block_id} is no longer on the site")
     page, _, block = found
     languages = current.get("languages") or []
-    localization = run_json("shopbuilder", "get-localization", "--slug", ctx.slug)
+    localization = site_localization(ctx.slug, current)
     per_scope: dict[str, dict] = {}
     for entry in item["texts"]:
         _, text_id = card_text_ref(block, entry["quest_id"], entry["field"])
@@ -1094,7 +1099,7 @@ def run_block_operations(
         problems = verify_block_operations(
             plan,
             after,
-            data(run_json("shopbuilder", "get-localization", "--slug", slug)),
+            data(site_localization(slug, after)),
             refs,
         )
         if problems:

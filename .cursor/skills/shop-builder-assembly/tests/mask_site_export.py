@@ -2,7 +2,8 @@
 """Make `fixtures/redesigned-site.json` from exports of a real, unpublished test site.
 
     xsolla shopbuilder get-structure --slug <slug> --json > structure.json
-    xsolla shopbuilder get-localization --slug <slug> --json > localization.json
+    xsolla shopbuilder get-localization --slug <slug> --page-ids common,<page id>,... \
+        --json > localization.json
     python3 tests/mask_site_export.py structure.json localization.json / /store \
         > tests/fixtures/redesigned-site.json
 

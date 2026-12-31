@@ -1,6 +1,6 @@
 # CLI assembly operations
 
-This is the dependency map for `xsolla` 1.10.0 or newer. Run every command against the
+This is the dependency map for `xsolla` 1.11.0 or newer. Run every command against the
 already verified project context; do not add per-command
 project overrides after preflight.
 
@@ -10,7 +10,8 @@ project overrides after preflight.
 | Discover | `xsolla auth list-account --json` | Credential store | Active Publisher login state |
 | Safety | `shopbuilder list-block-modules --json`, before a plan that builds pages | Installed CLI | `common-layout` is not under `cannotCreate`; otherwise the layout step is skipped |
 | Discover | `xsolla shopbuilder list-websites --json` | Project context | Slug, landing ID, type |
-| Backup | `get-landing`, `get-structure`, `get-localization`, `list-assets`, `list-versions` | Existing slug | Restorable configuration evidence |
+| Safety | `shopbuilder get-localization --help` lists `--page-ids` | Installed CLI | Text reads work; otherwise preflight stops and asks for CLI 1.11.0 or later |
+| Backup | `get-landing`, `get-structure`, `get-localization --page-ids common,<page id>,...`, `list-assets`, `list-versions` | Existing slug, page IDs from `get-structure` | Restorable configuration evidence |
 | Bootstrap | `create-website --type topup` | Name, slug | Empty landing with `type:null` |
 | Bootstrap | `set-landing-type --type store` | Slug | Configured webshop landing |
 | Pages | `add-page`; with `--type topup` for a store page of a redesign site | Slug, name, path | Page with default template blocks; the `topup` page comes with a store |
@@ -20,8 +21,11 @@ project overrides after preflight.
 | Theme | `update-block` with `type:site` and `type:page`, through `apply_style.py` | Landing/page IDs, targeted patches | Site theme `theme.input`; pages on the site theme |
 | Assets | `upload-asset --type image`, through `apply_style.py` | Landing ID, local file | Permanent CDN URL in a block's background or logo |
 | Copy | `update-many-localization` through `apply_style.py`; `add-language` in `apply_plan.py` | Slug, page and `L:` IDs | Localized HTML in the primary locale |
-| Catalog | `update-block` on `newStore.components` | Same-project group IDs | Store sections |
-| Verify | `get-structure`, `get-localization`, `verify-website --draft-pages-ids '["<page id>"]'` | Slug, page IDs | Plan comparison and readiness result |
+| Discover | `get-json-ui-env`, `list-json-ui-components`, `list-json-ui-templates`, before the plan | Slug | The store sources, controls and templates a JSON UI store section can use; a refusal means the `newStore` fallback |
+| Catalog | `validate-json-ui-document`, `preview-json-ui-document` (store nothing), then `create-json-ui-block` and `replace-json-ui-block-layout` | Page, position, same-project group `external_id`, the Document | JSON UI store sections ([JSON UI](json-ui.md)) |
+| Catalog | `update-block` on `newStore.components`, only as the fallback | Same-project group IDs | Store sections |
+| Verify | `get-structure`, `get-localization --page-ids common,<page id>,...`, `verify-website --draft-pages-ids '[]'` | Slug, page IDs | Plan comparison and readiness result; `--draft-pages-ids` names the pages the check leaves out |
+| Verify | `list-json-ui-blocks --page <path>`, `get-json-ui-block-layout --block-id <id>` | Slug, JSON UI block IDs | Each JSON UI section on its page, with its source and group |
 | Preview | `get-structure`, then `enable-preview` unless the preview is already on, through `scripts/preview_link.py` | Slug | The public preview link, for human review only |
 
 `apply_plan.py` and `backup_shop.py` handle expired sessions themselves (one re-login per
@@ -29,7 +33,7 @@ run, then retry). A Publisher-session bootstrap failure is different: the script
 with backoff and never start a login for it. If it keeps failing, the run stops, and the
 user runs `xsolla auth login` in their own terminal before a rerun. The agent never runs `auth login` and never supplies a token. Block operations are in [block-operations.md](block-operations.md).
 No script passes `--force`; an operation that requires it stops for review. That includes
-`delete-block`, so no script deletes a block.
+`delete-block` and `delete-json-ui-block`, so no script deletes a block.
 
 ## Sandbox mode
 
@@ -49,10 +53,12 @@ Shop Builder has no sandbox, so a Shop Builder request implies CLI sandbox mode 
    and the previous merchant and project, by ID. The plan's one yes is the only
    confirmation; nothing is written to the project before it.
 
-No step switches sandbox back on. The undo in the first message does that. The CLI 1.9.4
-reads `./.xsolla.json` when the working directory has one, else `~/.xsolla.json`, and
-`config set` writes `./.xsolla.json`, creating a stub without merchant or project when
-that folder has none. Run `config set` from the folder that holds the config in use.
+No step switches sandbox back on. The undo in the first message does that. The CLI
+reads `./.xsolla.json` when the working directory has one, else `~/.xsolla.json`.
+`config set` writes `./.xsolla.json` in the folder it runs from; `config set --global`
+writes `~/.xsolla.json`. In CLI 1.11.0 a `./.xsolla.json` that `config set` creates holds
+only that key and reads every other key from `~/.xsolla.json`, so the merchant and
+project stay as they were. Run `config set` from the folder the scripts run from.
 Preflight's plan line is "Using the CLI test environment (sandbox off)" on path 2 only,
 nothing otherwise. Backup, apply and verification reuse the choice and never change the
 config.

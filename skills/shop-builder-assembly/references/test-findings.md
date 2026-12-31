@@ -66,7 +66,9 @@ from committed evidence.
    another non-manual multi-command flow. Still open.
 2. `verify-website --slug ...` returned HTTP 400 because the generated request omitted
    required `draftPagesIds`. Fixed in CLI 1.10.0: `--draft-pages-ids` is a required flag
-   that takes a JSON array of page IDs.
+   that takes a JSON array of page IDs. CLI 1.11.0 makes it optional and documents what
+   the server does with it: it names the pages the check leaves out. Without it, the
+   check leaves out the pages marked as draft. The skill passes `'[]'` to check every page.
 3. `enable-preview` and `preview-link` returned `admin_privileges_requred` for a
    Publisher Account project owner, while the same user could open Preview in the
    Publisher Account editor. CLI 1.10.0 removed `preview-link`; `enable-preview` is

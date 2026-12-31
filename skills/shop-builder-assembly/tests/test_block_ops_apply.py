@@ -177,7 +177,15 @@ class FakeSite:
         return {"ok": True, "data": self.structure_value()}
 
     def cmd_get_localization(self, options: dict) -> object:
-        return {"ok": True, "data": self.localization_value()}
+        # Like Shop Builder since CLI 1.11.0: only the scopes --page-ids names, at most
+        # 20, and `common` only when it is one of them. Without --page-ids: HTTP 400.
+        scopes = str(options["--page-ids"]).split(",")
+        assert 0 < len(scopes) <= 20, scopes
+        value = self.localization_value()
+        result: dict = {"pages": {k: v for k, v in value["pages"].items() if k in scopes}}
+        if "common" in scopes:
+            result["common"] = value["common"]
+        return {"ok": True, "data": result}
 
     def cmd_add_block(self, options: dict) -> object:
         assert options["--block"] == "federated"
@@ -715,6 +723,14 @@ class BlockOpsApplyTests(BlockOpsApplyBase):
 TITLE_TEXT_ID = "L:00000000-0000-0000-0000-0000000000a1"
 
 
+# What `xsolla shopbuilder get-localization --help` lists on CLI 1.11.0, cut to the flags.
+LOCALIZATION_HELP = (
+    "Flags:\n"
+    "      --page-ids string   Scopes to read, comma separated: page ids and common.\n"
+    "      --slug string       The site domain.\n"
+)
+
+
 class FakeApplySubprocessBoundary:
     """Fake only the external CLI/process boundary; keep the real apply flow."""
 
@@ -747,6 +763,9 @@ class FakeApplySubprocessBoundary:
             explicit_environment = True
             del argv[index : index + 2]
         argv = [arg for arg in argv if arg != "--json"]
+        if argv[:2] == ["shopbuilder", "get-localization"] and "--help" in argv:
+            # preflight's check that this CLI takes --page-ids (CLI 1.11.0+); not a site read.
+            return subprocess.CompletedProcess(command, 0, LOCALIZATION_HELP, "")
         self.calls.append({
             "environment": environment,
             "explicit_environment": explicit_environment,

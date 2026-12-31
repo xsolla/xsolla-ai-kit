@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Read-only summary of the Quests block(s) on one Shop Builder site.
 
-Runs `xsolla shopbuilder get-structure` and `get-localization` (both read-only), finds every
-Quests block, resolves its heading and card override texts, and, when the Quest Platform
-credential in the working folder belongs to the site's project, the quest names. Never writes.
+Runs `xsolla shopbuilder get-structure` and `get-localization --page-ids` (both read-only;
+`--page-ids` needs CLI 1.11.0 or later), finds every Quests block, resolves its heading and
+card override texts, and, when the Quest Platform credential in the working folder belongs to
+the site's project, the quest names. Never writes.
 
 Usage:
     python3 quests_block_summary.py --slug <slug> [--environment <name>]
@@ -516,10 +517,37 @@ def summarize(structure: Dict[str, Any], localization: Dict[str, Any],
     return blocks_out
 
 
+# Since CLI 1.11.0 `get-localization` reads only the scopes `--page-ids` names: page `_id`
+# values and `common`, at most 20 a call. Shop Builder has no read of every scope at once.
+LOCALIZATION_SCOPES_PER_CALL = 20
+
+
+def read_localization(runner: Runner, slug: str, env: List[str],
+                      site: Dict[str, Any]) -> Dict[str, Any]:
+    """`common` and every page of ``site``, in calls of at most 20 scopes, merged into the
+    `{common, pages}` shape one call has. ``{"ok": False}`` when any call fails, an older
+    CLI without `--page-ids` included."""
+    page_ids = [page.get("_id") for page in site.get("pages") or []
+                if isinstance(page, dict) and isinstance(page.get("_id"), str) and page["_id"]]
+    scopes = ["common", *dict.fromkeys(page_ids)]
+    merged: Dict[str, Any] = {"common": {}, "pages": {}}
+    for start in range(0, len(scopes), LOCALIZATION_SCOPES_PER_CALL):
+        part = runner(["get-localization", "--slug", slug, "--page-ids",
+                       ",".join(scopes[start:start + LOCALIZATION_SCOPES_PER_CALL]),
+                       "--json", *env])
+        value = part.get("data") if part.get("ok") else None
+        if not isinstance(value, dict):
+            return {"ok": False}
+        if "common" in value:
+            merged["common"] = value.get("common") or {}
+        merged["pages"].update(value.get("pages") or {})
+    return {"ok": True, "data": merged}
+
+
 def site_summary(runner: Runner, fetcher: QuestFetcher, slug: str, env: List[str],
                  structure: Dict[str, Any]) -> Dict[str, Any]:
-    localization = runner(["get-localization", "--slug", slug, "--json", *env])
     site = structure.get("data") or {}
+    localization = read_localization(runner, slug, env, site)
     lookup = fetcher(str(site.get("merchantId")), str(site.get("projectId")))
     return {
         "ok": True,

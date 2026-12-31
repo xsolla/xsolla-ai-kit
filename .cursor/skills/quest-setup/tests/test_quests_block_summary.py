@@ -283,6 +283,10 @@ class MainTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual([c[0] for c in calls], ["get-structure", "get-localization"])
         self.assertTrue(all(c[-2:] == ["--environment", "test"] for c in calls))
+        # CLI 1.11.0: the read names its scopes, `common` and the site's pages.
+        self.assertEqual(
+            calls[1][:5], ["get-localization", "--slug", "my-test-site", "--page-ids", f"common,{PAGE_ID}"]
+        )
         self.assertEqual(seen, [("1", "2")])
         self.assertEqual(result["quest_names"], "resolved")
         self.assertEqual((result["merchant_id"], result["project_id"]), ("1", "2"))
@@ -293,6 +297,29 @@ class MainTest(unittest.TestCase):
         code, result = self.run_main(lambda args: {"ok": False})
         self.assertEqual(code, 1)
         self.assertEqual(result, {"ok": False, "error": "structure_read_failed"})
+
+    def test_a_large_site_is_read_in_calls_of_twenty_scopes(self) -> None:
+        site = structure()
+        site["pages"] += [{"_id": f"page-{index:02d}", "name": f"P{index}", "blocks": []} for index in range(24)]
+        calls = []
+
+        def runner(args):
+            calls.append(args)
+            if args[0] == "get-structure":
+                return {"ok": True, "data": site}
+            scopes = args[args.index("--page-ids") + 1].split(",")
+            self.assertLessEqual(len(scopes), 20)
+            data = {"pages": {k: v for k, v in LOCALIZATION["pages"].items() if k in scopes}}
+            if "common" in scopes:
+                data["common"] = LOCALIZATION.get("common") or {}
+            return {"ok": True, "data": data}
+
+        code, result = self.run_main(runner, lambda m, p: qbs.QuestLookup(QUESTS, True))
+        self.assertEqual(code, 0)
+        reads = [c[c.index("--page-ids") + 1].split(",") for c in calls if c[0] == "get-localization"]
+        self.assertEqual([20, 6], [len(scopes) for scopes in reads])
+        self.assertEqual(["common", PAGE_ID], reads[0][:2])
+        self.assertEqual(result["blocks"][0]["heading"], "Daily quests")
 
     def test_localization_failure_still_summarizes(self) -> None:
         def runner(args):

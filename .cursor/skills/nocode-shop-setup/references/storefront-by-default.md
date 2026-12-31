@@ -105,7 +105,11 @@ CLI can't add yet: daily rewards, offer chain, reward system and promo codes.
    - the template's daily rewards block is kept: the kit can't add one back;
    - keep a block whose module the preset uses, and list every other demo block, and
      duplicate store blocks, as exact removals by ID;
-   - rebind the kept `newStore` block's sections from the demo groups to the brief's groups;
+   - the store sections are JSON UI blocks, so the plan has no `newStore`: the template's
+     store block is listed as an exact removal and the JSON UI sections take its place
+     ([JSON UI](../../shop-builder-assembly/references/json-ui.md)). Only when the plan
+     falls back to `newStore`, rebind the kept block's sections from the demo groups to
+     the brief's groups;
    - keep the offer chain, reward system and promo codes blocks; with no LiveOps in the
      brief they are preserved as configured, as on any site.
 

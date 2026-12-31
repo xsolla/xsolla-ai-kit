@@ -262,7 +262,12 @@ if [ "${1:-}" = "--version" ]; then echo "xsolla version test"; exit 0; fi
 if [ "${1:-}" = "shopbuilder" ] && [ "${3:-}" = "--help" ]; then
   case " get-structure get-localization update-many-localization add-language get-block " in
     *" ${2:-} "*) if [ "$2" != "${FAKE_MISSING_CMD:-}" ]; then
-                    printf 'Usage:\n  xsolla shopbuilder %s [flags]\n' "$2"; exit 0
+                    printf 'Usage:\n  xsolla shopbuilder %s [flags]\n' "$2"
+                    # The flag list of 1.11.0. FAKE_OLD_LOCALIZATION plays an older CLI.
+                    if [ "$2" = get-localization ] && [ -z "${FAKE_OLD_LOCALIZATION:-}" ]; then
+                      printf '\nFlags:\n      --page-ids string   Scopes to read\n      --slug string       The site domain.\n'
+                    fi
+                    exit 0
                   fi ;;
   esac
   printf 'Usage:\n  xsolla shopbuilder [command]\n'; exit 0
@@ -303,5 +308,40 @@ FAKE_MISSING_CMD=add-language \
 set -e
 chk "a missing command is refused" "[ $ncrc -ne 0 ]"
 chk "a missing command is named" "grep -q 'shopbuilder add-language MISSING' pf-nocmd.out"
+chk "get-localization --page-ids found" "grep -q 'ok .* shopbuilder get-localization --page-ids' pf-missing.out"
+set +e
+FAKE_OLD_LOCALIZATION=1 \
+  XSOLLA_CLI="$TMP/fake-preflight.sh" XSOLLA_MERCHANT_ID=1 XSOLLA_PROJECT_ID=2 \
+  bash "$HERE/preflight.sh" > pf-old.out 2>&1; oldrc=$?
+set -e
+chk "a CLI without --page-ids is refused" "[ $oldrc -ne 0 ]"
+chk "a CLI without --page-ids is told to update" "grep -q 'Update the CLI to 1.11.0 or later' pf-old.out"
+
+echo "== export-backup: text is read by scope, 20 a call =="
+export XSOLLA_CLI="$HERE/fixtures/fake-xsolla.sh" XSOLLA_MERCHANT_ID=1 XSOLLA_PROJECT_ID=2
+FAKE_CALL_LOG="$TMP/calls-one.log" FAKE_STORE="$HERE/fixtures/baseline" \
+  bash "$HERE/export-backup.sh" voidwall-45e0 "$TMP/bk-one" > bk-one.out 2>&1
+chk "one call names common and the page" \
+  "[ \$(grep -c 'get-localization' $TMP/calls-one.log) -eq 1 ] && grep -q -- '--page-ids common,page1 ' $TMP/calls-one.log"
+chk "the backup holds both scopes" \
+  "jq -e '.data.common[\"L:c1\"] and .data.pages.page1.texts[\"L:t1\"]' $TMP/bk-one/localization.json"
+mkdir -p "$TMP/bigstore"
+cp "$HERE/fixtures/baseline/localization.json" "$TMP/bigstore/"
+jq '.data.pages += [range(2; 26) | {_id: "page\(.)", blocks: []}]' \
+  "$HERE/fixtures/baseline/structure.json" > "$TMP/bigstore/structure.json"
+FAKE_CALL_LOG="$TMP/calls-big.log" FAKE_STORE="$TMP/bigstore" \
+  bash "$HERE/export-backup.sh" voidwall-45e0 "$TMP/bk-big" > bk-big.out 2>&1
+chk "26 scopes take two calls" "[ \$(grep -c 'get-localization' $TMP/calls-big.log) -eq 2 ]"
+chk "no call names more than 20 scopes" \
+  "! awk '/get-localization/{for(i=1;i<NF;i++) if(\$i==\"--page-ids\") if(split(\$(i+1),a,\",\")>20) bad=1} END{exit !bad}' $TMP/calls-big.log"
+chk "common is read once" "[ \$(grep -c -- '--page-ids common' $TMP/calls-big.log) -eq 1 ]"
+chk "page text from the first call is kept" "jq -e '.data.pages.page1.texts[\"L:t1\"]' $TMP/bk-big/localization.json"
+set +e
+FAKE_NO_PAGE_IDS=1 FAKE_STORE="$HERE/fixtures/baseline" \
+  bash "$HERE/export-backup.sh" voidwall-45e0 "$TMP/bk-old" > bk-old.out 2>&1; bkrc=$?
+set -e
+chk "a CLI without --page-ids fails the backup" "[ $bkrc -ne 0 ]"
+chk "a CLI without --page-ids is told to update" "grep -q 'Update the CLI to 1.11.0 or later' bk-old.out"
+unset XSOLLA_CLI XSOLLA_MERCHANT_ID XSOLLA_PROJECT_ID
 
 echo; echo "$pass passed, $failn failed"; [ "$failn" -eq 0 ]

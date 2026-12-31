@@ -87,6 +87,27 @@ def cli_can_create_layout(run: Callable[..., object] | None = None) -> bool:
     return not any(named.match(entry.strip()) for entry in refused)
 
 
+def cli_reads_page_scopes() -> bool:
+    """Return whether the CLI's `get-localization` takes `--page-ids` (CLI 1.11.0+).
+
+    Every text read of backup, apply and verification passes it, so preflight stops
+    before the plan on an older CLI instead of failing after the first write. A failed
+    or missing help counts as no.
+    """
+
+    try:
+        result = subprocess.run(
+            cli_environment.command("shopbuilder", "get-localization", "--help"),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+    except OSError:
+        return False
+    return not result.returncode and cli_environment.reads_page_scopes(result.stdout or "")
+
+
 def site_block_module(slug: str, block_id: str) -> object:
     block = data(
         run_json("shopbuilder", "get-block", "--slug", slug, "--block-id", block_id)
@@ -163,6 +184,8 @@ def main() -> int:
         accounts = run_json("auth", "list-account")
         if not active_publisher_account(accounts):
             raise RuntimeError("no active, unexpired Publisher login is available")
+        if not cli_reads_page_scopes():
+            raise RuntimeError(cli_environment.CLI_TOO_OLD)
 
         slug = brief["site"]["slug"]
         websites = run_json("shopbuilder", "list-websites")

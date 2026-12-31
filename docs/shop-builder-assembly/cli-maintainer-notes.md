@@ -18,6 +18,17 @@ error, and the user runs `xsolla auth login` in their own terminal before a reru
 The scripts check for a bootstrap failure before an authentication failure. So a
 bootstrap error that comes with exit code 10 also gets the backoff and then the stop,
 not a login. This order is intended.
+
+## Localization reads
+
+Since CLI 1.11.0, `get-localization` takes `--page-ids`: page `_id` values and `common`,
+at most 20 scopes a call. Shop Builder answers HTTP 400 without it, and no call reads
+every scope at once. `cli_environment.read_localization` reads `common` and every page
+of a `get-structure` result in calls of at most 20 scopes and merges the answers into
+the `{common, pages.<pageId>.texts}` shape one call has; backup, apply, style and
+verification all read through it. Preflight checks that `get-localization --help` lists
+`--page-ids` under `Flags:` and stops before the plan on an older CLI.
+
 ## Known gaps to track
 
 The official Blocks page is the authoritative product inventory, but the CLI does not

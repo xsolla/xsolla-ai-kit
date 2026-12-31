@@ -19,6 +19,10 @@ The pages flow ran end to end with Xsolla CLI 1.10.0 on an unpublished copy of t
 own games filter and field overrides, a static copy, and a page from scratch. Each passed the
 read-back check. It has not written to the live site.
 
+CLI 1.11.0 (2026-12-30) made `get-localization` read only the scopes `--page-ids` names, at
+most 20 a call, so the backup now reads `common` and every page in calls of 20. That change is
+covered by the tests against the stand-in CLI; it hasn't run on a real site yet.
+
 The games flow has **made no write to the real API**. On 2026-12-01 its reading half ran
 against the real API: a plan for rows equal to what is stored came out empty, the check passed
 for a game and for a coin with every listing and both controls, and the apply preconditions
