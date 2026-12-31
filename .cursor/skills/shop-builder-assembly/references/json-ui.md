@@ -2,10 +2,9 @@
 
 Since Xsolla CLI 1.11.0, a webshop's store sections are UI as data: JSON UI blocks that
 the `xsolla shopbuilder *-json-ui-*` commands create, check and deploy. This file is the
-rule for building them. Sources: the CLI 1.11.0 help of these commands and Shop Builder's
-own authoring guide for JSON UI (`HOW-TO-WRITE-JSON-UI.md` in the Shop Builder source).
-The live `get-json-ui-env` and `list-json-ui-components` answers of the target site win
-over any example here.
+rule for building them. The live `get-json-ui-env` and `list-json-ui-components` answers
+of the target site win over any example here, and the help of each command
+(`xsolla shopbuilder <command> --help`) over this file.
 
 ## What JSON UI builds and what it doesn't
 
@@ -23,8 +22,7 @@ over any example here.
 2. Use the standard `newStore` block only as the fallback, and say so in the plan:
    when a JSON UI read is refused (`403`, `404`), when `get-json-ui-env` lacks a store
    source the plan needs, or when a Document fails validation and the cause can't be
-   fixed. Shop Builder's own notes still call the JSON UI routes admin-only, so a refusal
-   is possible on a partner's site.
+   fixed. Access on a partner's site is not confirmed yet, so plan for a refusal.
 3. Never put both a `newStore` block and a JSON UI store section for the same group on
    one page.
 
