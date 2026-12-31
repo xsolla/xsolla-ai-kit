@@ -38,6 +38,7 @@ FLAGS = {
     "bind-page-seo": ["--slug", "--page-id", "--connection-id", "--field", "--key"],
     "get-page-seo": ["--slug", "--page-id"],
     "get-rendered-block-html": ["--slug", "--page-id", "--locale"],
+    "get-localization": ["--slug", "--page-ids"],
 }
 
 
@@ -213,7 +214,17 @@ class StandInCli:
         return copy.deepcopy(list(self.connections.values()))
 
     def _cmd_get_localization(self, opts: dict) -> dict:
-        return {}
+        # Like Shop Builder since CLI 1.11.0: the scopes --page-ids names, at most 20 a call.
+        scopes = opts["--page-ids"].split(",")
+        if not 0 < len(scopes) <= 20:
+            raise StandInError("HTTP 400: --page-ids takes 1 to 20 scopes")
+        known = {"common", *(page["_id"] for page in self.site["pages"])}
+        if not set(scopes) <= known:
+            raise StandInError(f"HTTP 400: unknown scopes {sorted(set(scopes) - known)}")
+        value = {"siteId": self.site["_id"], "pages": {s: {"texts": {}} for s in scopes if s != "common"}}
+        if "common" in scopes:
+            value["common"] = {}
+        return value
 
     def _cmd_duplicate_page(self, opts: dict) -> dict:
         source = self._page_by_id(opts["--page-id"])

@@ -102,7 +102,8 @@ Verify (read-back) → Human review → Handoff
    [`scripts/preflight.py`](scripts/preflight.py) with `--merchant-id` and `--project-id`.
    It checks that the CLI points at that merchant and project with its sandbox mode off.
    If it fails, stop before any write. Check the CLI too: `xsolla shopbuilder create-block --help`
-   must list `--module`, `--version` and `--position` (Xsolla CLI 1.10.0 or later). On an older
+   must list `--module`, `--version` and `--position`, and `xsolla shopbuilder get-localization --help`
+   must list `--page-ids` (Xsolla CLI 1.11.0 or later). On an older
    CLI, stop before any write and ask the partner to update it. If `store_url` is supplied,
    check it with `scripts/store_url.py` and read the listing as store content says.
 3. **Discover** — find the partner's site at `domain` and read its structure
@@ -113,7 +114,8 @@ Verify (read-back) → Human review → Handoff
    ([Discover](references/portal-api.md#discover)).
    Never recreate a discovered existing entity; resume at the first incomplete item.
 4. **Back up** — before the first write, export the site: `get-landing`,
-   `get-structure` and `get-localization` for the slug, and `list-assets` for the
+   `get-structure` and `get-localization` for the slug (`--page-ids common,<page _id>,...`, at
+   most 20 scopes a call, every page in `get-structure`), and `list-assets` for the
    landing `_id`, saved to a new `.xsolla/backup-<timestamp>/` directory. Add `.xsolla/` to
    `.gitignore` first if it isn't there: a site export can hold a preview token. A failed
    export stops the run before any write.

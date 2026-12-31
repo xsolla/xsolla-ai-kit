@@ -1408,6 +1408,14 @@ class FakeShopBuilderCli:
         raise AssertionError(f"unexpected CLI call: {args}")
 
 
+# What `xsolla shopbuilder get-localization --help` lists on CLI 1.11.0, cut to the flags.
+LOCALIZATION_HELP = (
+    "Flags:\n"
+    "      --page-ids string   Scopes to read, comma separated: page ids and common.\n"
+    "      --slug string       The site domain.\n"
+)
+
+
 class NamedEnvironmentApplyBoundary:
     """Keep apply_plan.main real while replacing only its subprocess boundary."""
 
@@ -1441,6 +1449,9 @@ class NamedEnvironmentApplyBoundary:
             selected = argv[index + 1]
             del argv[index : index + 2]
         argv = [arg for arg in argv if arg != "--json"]
+        if argv[:2] == ["shopbuilder", "get-localization"] and "--help" in argv:
+            # preflight's check that this CLI takes --page-ids (CLI 1.11.0+); not a site read.
+            return subprocess.CompletedProcess(command, 0, LOCALIZATION_HELP, "")
         environment = selected or "dev"
         self.calls.append({"environment": environment, "explicit": selected is not None, "args": tuple(argv)})
         if argv == ["config", "list"]:
@@ -1993,6 +2004,7 @@ class CommonLayoutPreflightTests(unittest.TestCase):
             mock.patch.object(
                 preflight, "cli_can_create_layout", return_value=can_create_layout
             ) as has_command,
+            mock.patch.object(preflight, "cli_reads_page_scopes", return_value=True),
             contextlib.redirect_stdout(stdout),
             contextlib.redirect_stderr(stderr),
         ):
@@ -2026,6 +2038,7 @@ class CommonLayoutPreflightTests(unittest.TestCase):
                 mock.patch.object(preflight.shutil, "which", return_value="xsolla"),
                 mock.patch.object(preflight, "run_json", side_effect=FakePreflightCli()),
                 mock.patch.object(preflight, "cli_can_create_layout", return_value=True),
+                mock.patch.object(preflight, "cli_reads_page_scopes", return_value=True),
                 contextlib.redirect_stdout(stdout),
                 contextlib.redirect_stderr(stderr),
             ):

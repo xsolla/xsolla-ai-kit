@@ -304,11 +304,10 @@ the test payment yourself (`testing.md` → Driving a test without a person).
 and is consumed / finished (a one-time unlock: unlocked, not consumed), and the log shows no errors.
 
 **Check the SKUs before writing purchase code**, once the Project ID is known. Public calls, no
-sign-in and no API key. With the Xsolla CLI installed (don't install it just for this):
-`xsolla catalog list-all-items --project-id <id> --all --json` (with the CLI referrer prefix).
-Without it, a plain GET on the public Store API returns the same items and fields, under
+sign-in and no API key: a plain GET on the public Store API returns the items, under
 `items`: `https://store.xsolla.com/api/v2/project/<id>/items/virtual_items?limit=50`, following
-`has_more` with `&offset=50`. For a SKU not found there, `…/items/virtual_currency`, `…/items/virtual_currency/package` and
+`has_more` with `&offset=50`. Don't use `xsolla catalog list-all-items` for this: since CLI
+1.11.0 it needs a player's token in `XSOLLA_TOKEN`. For a SKU not found there, `…/items/virtual_currency`, `…/items/virtual_currency/package` and
 `…/items/bundle` show what it is instead.
 They list what the SDK's catalog request sees: each item has `sku`, `type`
 (`virtual_good`, `virtual_currency`, `bundle` — packages are bundles — or `game_key`) and

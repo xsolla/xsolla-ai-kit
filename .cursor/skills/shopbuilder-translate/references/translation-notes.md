@@ -38,7 +38,7 @@ Read key is `translations` (plural, a map). Write key is `translation` (singular
 
 - `get-structure` returns `L:` ids, not text.
 - `get-block --slug <domain> --block-id <id>` inlines the localized strings. Use it to confirm a write.
-- `get-localization --slug <domain>` is the whole store: `common."L:<id>"` and `pages.<pageId>.texts."L:<id>"`, each id mapping locale to HTML.
+- `get-localization --slug <domain> --page-ids common,<pageId>,...` reads the scopes it names, at most 20 a call: `common."L:<id>"` and `pages.<pageId>.texts."L:<id>"`, each id mapping locale to HTML. A call without `--page-ids` is refused; `read_localization.py` reads a whole site in several calls.
 - A cached page looks like a failed write. Verification is the live read-back, not a preview.
 - Scroll the target locale before a screenshot. Checks pass on demo data. Card images lazy-load. Blanks above the capture are an artifact.
 

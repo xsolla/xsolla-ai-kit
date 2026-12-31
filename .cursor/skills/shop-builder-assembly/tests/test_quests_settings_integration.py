@@ -129,6 +129,7 @@ class QuestsSettingsIntegrationTests(unittest.TestCase):
 
         def fake_run_json(*args: str) -> object:
             if args[:2] == ("shopbuilder", "get-localization"):
+                assert "--page-ids" in args, args  # required since CLI 1.11.0
                 return {"ok": True, "data": {"common": {"texts": {}}, "pages": {}}}
             if args[:2] != ("shopbuilder", "update-block"):
                 raise AssertionError(f"unexpected command: {args}")
@@ -211,6 +212,7 @@ class QuestsSettingsIntegrationTests(unittest.TestCase):
             if args[:2] == ("shopbuilder", "get-structure"):
                 return {"ok": True, "data": copy.deepcopy(current)}
             if args[:2] == ("shopbuilder", "get-localization"):
+                assert "--page-ids" in args, args  # required since CLI 1.11.0
                 return {"ok": True, "data": {"common": {"texts": {}}, "pages": {}}}
             if args[:2] == ("shopbuilder", "update-block"):
                 return apply_fixture_update(args, current, writes, copy_values=True)

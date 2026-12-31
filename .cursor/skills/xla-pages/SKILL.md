@@ -69,7 +69,8 @@ return nothing, and the pages first when a row would otherwise lose its page (th
   site is live, and with `false` every write to it is refused. Set it to `true` only after the
   flow has run on an unpublished copy and the user says to write to the live site. It is the
   one exception to "never write to a published site", and only for that configured site.
-- **The CLI and the token.** Xsolla CLI 1.10.0 or later, signed in (`xsolla auth login`, in the
+- **The CLI and the token.** Xsolla CLI 1.11.0 or later (the backup reads the text with
+  `get-localization --page-ids`, which older CLIs don't have), signed in (`xsolla auth login`, in the
   user's own terminal) and pointing at that merchant and project with sandbox mode off
   (`xsolla config list --json`). If it points elsewhere, switch it and say so, with the undo.
   The API scripts take their token from `xsolla auth get-token` themselves. It lasts about a

@@ -49,7 +49,8 @@ reference:
 ```
 
 The text lives in a separate localization store keyed by the slug, read with
-`get-localization --slug <domain> --json`:
+`get-localization --slug <domain> --page-ids common,<pageId>,... --json` (since CLI 1.11.0
+`--page-ids` is required, at most 20 scopes a call; the answer holds only those scopes):
 
 ```json
 {"common": {"L:c1": {"en-US": "<p>…</p>"}},

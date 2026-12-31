@@ -51,13 +51,17 @@ After confirmation, apply the plan in this dependency order:
 
 ## Verification and handoff
 
-- Re-read structure and localization after assembly. Run
+- Re-read structure and localization after assembly. `get-localization` reads only the
+  scopes `--page-ids` names: `common` and page `_id` values from `get-structure`, at most
+  20 a call, so a larger site takes several calls. Run
   `scripts/verify_structure.py --plan <confirmed-plan.json> --structure
   <post-apply-structure.json>` for the deterministic structural comparison.
 - Check every requested locale, page path, navigation target, block order, catalog
   group, and asset URL.
-- Run `xsolla shopbuilder verify-website --slug <slug> --draft-pages-ids '["<page id>"]'`.
-  The flag is required: a JSON array with the `_id` of every page in `get-structure`.
+- Run `xsolla shopbuilder verify-website --slug <slug> --draft-pages-ids '[]'`.
+  `--draft-pages-ids` lists the pages to leave out of the check, so the empty list
+  checks every page. Never put the built pages in it: that skips them. Without the flag,
+  the check skips the pages marked as draft.
 - Enable preview only if the confirmed plan includes it, then return the preview link
   (`scripts/preview_link.py`).
 - Report skips, interventions, and gaps; state that the site is **not published**.

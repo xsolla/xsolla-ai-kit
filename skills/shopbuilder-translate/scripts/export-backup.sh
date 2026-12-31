@@ -15,12 +15,16 @@ mkdir -p "$OUT"
 # Confirmed with `xsolla shopbuilder get-structure --help`: --merchant-id and
 # --project-id are flags of this command. Passing them scopes the read to the
 # configured project, so a domain from another project does not export.
-# get-localization --help has neither flag. That command stays --slug only.
+# get-localization --help has neither flag: it takes --slug and --page-ids.
 "$XS" shopbuilder get-structure --slug "$DOMAIN" \
   --merchant-id "${XSOLLA_MERCHANT_ID:?XSOLLA_MERCHANT_ID is required}" \
   --project-id "${XSOLLA_PROJECT_ID:?XSOLLA_PROJECT_ID is required}" \
   > "$OUT/structure.json"
-"$XS" shopbuilder get-localization --slug "$DOMAIN" > "$OUT/localization.json"
+# Since CLI 1.11.0 get-localization reads only the scopes it is given: common and
+# the page _ids from structure.json, at most 20 a call. read_localization.py makes
+# the calls and merges them into one localization.json.
+XSOLLA_CLI="$XS" python3 -X utf8 "$(dirname "${BASH_SOURCE[0]}")/read_localization.py" \
+  "$DOMAIN" "$OUT/structure.json" > "$OUT/localization.json"
 
 python3 -X utf8 - "$OUT" <<'PY'
 import json, sys

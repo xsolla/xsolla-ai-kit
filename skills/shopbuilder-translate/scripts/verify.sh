@@ -32,8 +32,12 @@ done
 WORK="l10n/work/$TGT/translated.json"
 [ -f "$WORK" ] || { echo "missing $WORK — nothing to verify against" >&2; exit 1; }
 
-DOMAIN="$DOMAIN" TGT="$TGT" WORK="$WORK" JSON_OUT="$JSON_OUT" python3 -X utf8 <<'PY'
+SCRIPTDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DOMAIN="$DOMAIN" TGT="$TGT" WORK="$WORK" JSON_OUT="$JSON_OUT" SCRIPTDIR="$SCRIPTDIR" \
+  python3 -X utf8 <<'PY'
 import json, os, subprocess, sys, collections
+sys.path.insert(0, os.environ['SCRIPTDIR'])
+import read_localization
 
 DOMAIN, TGT, WORK = os.environ['DOMAIN'], os.environ['TGT'], os.environ['WORK']
 JSON_OUT = os.environ['JSON_OUT'] == '1'
@@ -78,12 +82,17 @@ def warn(*a): findings.append(('WARN',) + a)
 checked = collections.Counter()
 
 # ---------------------------------------------------------------- storefront (surface B)
-# get-localization takes --slug ONLY. Confirmed with `xsolla shopbuilder get-localization --help`:
-# --merchant-id and --project-id are not flags of that command. get-structure --help does
-# list both, so the language read below passes them and the localization read does not.
+# get-localization takes --slug and --page-ids. Confirmed with `xsolla shopbuilder
+# get-localization --help`: --merchant-id and --project-id are not flags of that command.
+# get-structure --help does list both, so the language read below passes them and the
+# localization read does not. Since CLI 1.11.0 the read names its scopes: common and the
+# pages of the strings checked here, at most 20 a call (read_localization.read).
 blk_units = [u for u in units if u['surface'] == 'block']
 if blk_units:
-    d, err = cli(['shopbuilder', 'get-localization', '--slug', DOMAIN, '--json'])
+    scopes = read_localization.scopes_for(
+        s for u in blk_units for s in (u.get('scope'), u.get('page_id'))
+        if isinstance(s, str) and s != read_localization.COMMON)
+    d, err = read_localization.read(XS, DOMAIN, scopes)
     if err:
         bad('storefront', 'get-localization', err)
     else:

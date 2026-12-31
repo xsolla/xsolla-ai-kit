@@ -350,6 +350,7 @@ class ShopBriefTests(unittest.TestCase):
                 preflight, "run_json", side_effect=[config, accounts, {}, {}]
             ) as run_json,
             mock.patch.object(preflight, "cli_can_create_layout", return_value=True),
+            mock.patch.object(preflight, "cli_reads_page_scopes", return_value=True),
             contextlib.redirect_stdout(stdout),
         ):
             self.assertEqual(0, preflight.main())

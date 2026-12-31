@@ -13,6 +13,9 @@ arg() { # arg <flag> — value of a --flag from the remaining args
 }
 emit() { [ -f "$1" ] || { echo "not found: $(basename "$1")" >&2; exit 1; }; printf '{"ok":true,"data":%s}' "$(cat "$1")"; }
 
+# FAKE_CALL_LOG: one line a call, so a test can count and read the calls.
+[ -z "${FAKE_CALL_LOG:-}" ] || printf '%s %s %s\n' "$GROUP" "$CMD" "$*" >> "$FAKE_CALL_LOG"
+
 if [ -n "${FAKE_FAIL_CMD:-}" ] && [ "${FAKE_FAIL_CMD}" = "$GROUP $CMD" ]; then
   echo "forced failure" >&2
   exit 1
@@ -46,7 +49,23 @@ case "$GROUP $CMD" in
       # prints plain text. Reproduce that, so the caller is tested against it.
       for a in "$@"; do case "$a" in --merchant-id|--project-id)
         echo "unknown flag: $a" >&2; exit 1 ;; esac; done
-      emit "$STORE/localization.json" ;;
+      # Since CLI 1.11.0 --page-ids is required: page ids and common, at most 20 a call,
+      # and the answer holds only the scopes asked for. FAKE_NO_PAGE_IDS plays a CLI
+      # older than 1.11.0, which has no such flag.
+      for a in "$@"; do case "$a" in --page-ids) [ -z "${FAKE_NO_PAGE_IDS:-}" ] || {
+        echo "unknown flag: --page-ids" >&2; exit 1; } ;; esac; done
+      ids="$(arg --page-ids "$@")"
+      [ -n "$ids" ] || { echo 'Error: required flag(s) "page-ids" not set' >&2; exit 1; }
+      [ "$(tr ',' '\n' <<<"$ids" | grep -c .)" -le 20 ] || { echo "at most 20 scopes" >&2; exit 1; }
+      [ -f "$STORE/localization.json" ] || { echo "not found: localization.json" >&2; exit 1; }
+      body="$(jq -c --arg ids "$ids" '
+        def store: if type == "object" and has("data") and ((keys - ["ok", "data", "error"]) | length == 0)
+                   then .data | store else . end;
+        ($ids | split(",")) as $s | store as $st
+        | {pages: (($st.pages // {}) | with_entries(select(.key as $k | $s | index($k))))}
+          + (if $s | index("common") then {common: ($st.common // {})} else {} end)' \
+        "$STORE/localization.json")"
+      printf '{"ok":true,"data":%s}' "$body" ;;
   "shopbuilder get-structure")
       # Real CLI accepts --merchant-id and --project-id. A domain on another project
       # fails the read. FAKE_OWNED_PROJECT sets the only project this fixture serves.

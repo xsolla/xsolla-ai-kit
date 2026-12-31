@@ -28,6 +28,14 @@ if [ -n "$XS" ]; then
     usage="$("$XS" shopbuilder "$c" --help 2>&1 || true)"
     grep -qE "^\s*xsolla shopbuilder $c( |$)" <<<"$usage" && ok "shopbuilder $c" || bad "shopbuilder $c MISSING"
   done
+  # Since CLI 1.11.0 Shop Builder reads text by scope: get-localization needs
+  # --page-ids, and an older CLI has no such flag. Look for it in the flag list.
+  usage="$("$XS" shopbuilder get-localization --help 2>&1 || true)"
+  if grep -qE '^\s+--page-ids ' <<<"$usage"; then
+    ok "shopbuilder get-localization --page-ids"
+  else
+    bad "this CLI's get-localization has no --page-ids, which Shop Builder now requires. Update the CLI to 1.11.0 or later (brew upgrade xsolla)."
+  fi
 fi
 
 echo "== credentials =="

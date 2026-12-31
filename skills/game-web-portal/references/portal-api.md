@@ -303,11 +303,14 @@ Block text lives in the localization store, not on the block: blocks reference a
 
 | Intent | Command | Body |
 |---|---|---|
-| Read the whole store | `get-localization` | — |
+| Read strings by scope | `get-localization --page-ids common,<pageId>,...` | — |
 | Set one string | `update-localization` | `{ "pageId", "id": "L:<uuid>", "locale": "en-US", "value": "<p>…</p>" }` |
 | Set many for one locale | `update-many-localization` | `{ "locale", "perScopeValues": { "<pageId>": { "L:<id>": { "description": "<existing>", "translation": "<p>…</p>" } } } }` |
 | Add a locale | `add-language` | `{ "language": "en-US" }` |
 
+- Since Xsolla CLI 1.11.0, `get-localization` reads only the scopes named in `--page-ids`:
+  `common` and page `_id`s from `get-structure`, at most 20 a call. A call without it is
+  refused. Read `common` and the page you work on; for a backup, read every page, 20 a call.
 - Page strings live under `pages.<pageId>.texts."L:<id>"`, shared strings under
   `common."L:<id>"` (pass `common` as the scope key). Keep the `L:` prefix.
 - In `update-many-localization` the per-id value **must** be

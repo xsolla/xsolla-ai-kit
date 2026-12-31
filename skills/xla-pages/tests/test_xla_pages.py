@@ -56,6 +56,52 @@ class Base(unittest.TestCase):
                            "--config", str(paths["config"]), *extra)
 
 
+class LocalizationReadTests(Base):
+    """The backup's text read: `get-localization --page-ids` (CLI 1.11.0), at most 20 scopes a call."""
+
+    def backup(self) -> tuple[int, dict]:
+        config = harness.write_config(self.dir)
+        return harness.run(harness.backup, "--out-dir", str(self.dir / "backup"), "--config", str(config))
+
+    def reads(self) -> list[list[str]]:
+        return [call[call.index("--page-ids") + 1].split(",") for call in self.cli.calls
+                if call[:2] == ["shopbuilder", "get-localization"]]
+
+    def test_the_backup_reads_common_and_every_page(self) -> None:
+        code, out = self.backup()
+        self.assertEqual(0, code, out)
+        page_ids = [page["_id"] for page in self.cli.site["pages"]]
+        self.assertEqual([["common", *page_ids]], self.reads())
+        saved = json.loads((self.dir / "backup" / "localization.json").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(page_ids), sorted(saved["pages"]))
+        self.assertIn("common", saved)
+
+    def test_a_site_with_many_pages_is_read_in_calls_of_twenty_scopes(self) -> None:
+        for index in range(30):
+            self.cli._page(f"/extra/{index}", f"Extra {index}", [])
+        code, out = self.backup()
+        self.assertEqual(0, code, out)
+        reads = self.reads()
+        self.assertTrue(all(len(scopes) <= 20 for scopes in reads), reads)
+        self.assertEqual(["common"], [scope for scopes in reads for scope in scopes if scope == "common"])
+        saved = json.loads((self.dir / "backup" / "localization.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(self.cli.site["pages"]), len(saved["pages"]))
+
+    def test_an_older_cli_is_told_to_update(self) -> None:
+        cli = self.cli
+
+        def old_cli(args: list[str]) -> object:
+            if "--page-ids" in args:
+                raise common.CliError("xsolla shopbuilder get-localization failed: unknown flag: --page-ids")
+            return cli(args)
+
+        with harness.mock.patch.object(common, "execute", old_cli):
+            code, out = self.backup()
+        self.assertEqual(1, code)
+        self.assertEqual(common.CLI_TOO_OLD, out["error"])
+        self.assertFalse((self.dir / "backup").exists())
+
+
 class PlanTests(Base):
     def test_a_plan_takes_blocks_and_versions_from_the_reference_page(self) -> None:
         code, plan, _ = harness.prepare(self.dir, [row(), OWN | {"path": "/payment/own/:slug"}, STATIC_ROW, SCRATCH])

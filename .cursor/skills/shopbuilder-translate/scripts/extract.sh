@@ -6,6 +6,7 @@
 # Block text does NOT live in the block. get-structure gives each text field an "L:<uuid>"
 # at values.<field>.id; the text itself lives in a separate localization store keyed by the
 # slug (get-localization), namespaced as common."L:<id>" and pages.<pageId>.texts."L:<id>".
+# export-backup.sh reads it by scope (--page-ids, CLI 1.11.0+) into one localization.json.
 # This walks the structure for the ids and their block/field context (needed to classify
 # marketing vs legal and to set a length budget), then resolves text from the store.
 #

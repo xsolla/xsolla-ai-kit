@@ -8,6 +8,8 @@ Loaded for a Quests block request on a Shop Builder site. Settings and the opera
 1. **Gate-only writes.** Use [Gate commands](quests-block-brief.md#gate-commands):
    preflight, target backup, rendered plan and later confirmation of its `confirmation_id`.
    Direct CLI is read-only: `list-websites`, `get-structure`, `get-localization` only.
+   `get-localization` reads the scopes `--page-ids` names: `common` and page `_id`
+   values, at most 20 a call.
    No manual writes, HTTP, cookies or tokens. Missing block tooling/support means stop
    with the refusal shape, without naming a skill.
 2. **The publisher's own project.** The brief's merchant and project IDs must match the

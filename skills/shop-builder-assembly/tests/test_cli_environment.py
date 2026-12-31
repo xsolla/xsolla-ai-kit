@@ -38,6 +38,9 @@ if "--environment" in argv:
     environment = argv[at + 1]
     del argv[at:at + 2]
 argv = [arg for arg in argv if arg != "--json"]
+if argv == ["shopbuilder", "get-localization", "--help"]:
+    print("Flags:\n      --page-ids string   Scopes to read\n      --slug string       The site domain.")
+    sys.exit(0)
 
 local = Path.cwd() / ".xsolla.json"
 path = local if local.is_file() else Path(os.environ["HOME"]) / ".xsolla.json"
@@ -162,6 +165,22 @@ class SandboxModeTests(unittest.TestCase):
             return argv[2:] if argv[:1] == ["--environment"] else argv
 
         return [call for call in self.calls() if command(call["argv"])[:2] == ["config", "set"]]
+
+    def test_preflight_stops_on_a_cli_without_page_ids(self) -> None:
+        self.write_config(
+            self.home, cli_config(dev={"merchant_id": 1, "project_id": 2, "sandbox": False})
+        )
+        fake = self.bin / "xsolla"
+        fake.write_text(
+            fake.read_text(encoding="utf-8").replace("--page-ids string", "--other string"),
+            encoding="utf-8",
+        )
+
+        result = self.preflight()
+
+        self.assertEqual(1, result.returncode)
+        self.assertIn(cli_environment.CLI_TOO_OLD, result.stderr)
+        self.assertNotIn(["shopbuilder", "list-websites", "--json"], [c["argv"] for c in self.calls()])
 
     def test_other_environment_is_used_without_writing_config(self) -> None:
         home_config = self.write_config(
@@ -300,6 +319,87 @@ class ConfigInUseTests(unittest.TestCase):
                 ["alpha", "test"],
                 cli_environment.candidate_environments(path, expected),
             )
+
+
+class ScopedLocalizationTests(unittest.TestCase):
+    """`get-localization --page-ids` (CLI 1.11.0): at most 20 scopes a call."""
+
+    @staticmethod
+    def site(count: int) -> dict:
+        return {"pages": [{"_id": f"p{index:02d}"} for index in range(count)]}
+
+    @staticmethod
+    def server(calls: list) -> object:
+        def run_json(*args: str) -> object:
+            calls.append(args)
+            scopes = args[args.index("--page-ids") + 1].split(",")
+            if len(scopes) > 20:
+                raise RuntimeError("shopbuilder get-localization failed: HTTP 400")
+            pages = {s: {"texts": {f"L:{s}": {"en-US": s}}} for s in scopes if s != "common"}
+            value = {"siteId": "site-1", "pages": pages}
+            if "common" in scopes:
+                value["common"] = {"L:c": {"en-US": "common"}}
+            return {"ok": True, "data": value}
+
+        return run_json
+
+    def test_one_call_reads_common_and_every_page(self) -> None:
+        calls: list = []
+        value = cli_environment.read_localization(self.server(calls), "shop", self.site(2))
+        self.assertEqual(
+            [("shopbuilder", "get-localization", "--slug", "shop", "--page-ids", "common,p00,p01")],
+            calls,
+        )
+        self.assertEqual(
+            {
+                "ok": True,
+                "data": {
+                    "siteId": "site-1",
+                    "common": {"L:c": {"en-US": "common"}},
+                    "pages": {
+                        "p00": {"texts": {"L:p00": {"en-US": "p00"}}},
+                        "p01": {"texts": {"L:p01": {"en-US": "p01"}}},
+                    },
+                },
+            },
+            value,
+        )
+
+    def test_a_large_site_is_read_in_calls_of_twenty_scopes(self) -> None:
+        calls: list = []
+        value = cli_environment.read_localization(self.server(calls), "shop", self.site(25))
+        scopes = [call[-1].split(",") for call in calls]
+        self.assertEqual([20, 6], [len(part) for part in scopes])
+        self.assertEqual(["common"], [s for part in scopes for s in part if s == "common"])
+        self.assertEqual(25, len(value["data"]["pages"]))
+        self.assertEqual({"L:c": {"en-US": "common"}}, value["data"]["common"])
+
+    def test_a_page_without_an_id_stops_the_read(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, "page without an _id"):
+            cli_environment.read_localization(self.server([]), "shop", {"pages": [{}]})
+
+    def test_an_older_cli_gets_the_update_message(self) -> None:
+        def old_cli(*args: str) -> object:
+            raise RuntimeError("shopbuilder get-localization failed: unknown flag: --page-ids")
+
+        with self.assertRaises(RuntimeError) as raised:
+            cli_environment.read_localization(old_cli, "shop", self.site(1))
+        self.assertEqual(cli_environment.CLI_TOO_OLD, str(raised.exception))
+        self.assertIn("1.11.0", cli_environment.CLI_TOO_OLD)
+
+    def test_other_failures_pass_through(self) -> None:
+        def failing(*args: str) -> object:
+            raise RuntimeError("shopbuilder get-localization failed: HTTP 404")
+
+        with self.assertRaisesRegex(RuntimeError, "HTTP 404"):
+            cli_environment.read_localization(failing, "shop", self.site(1))
+
+    def test_the_help_of_cli_1_11_lists_page_ids_and_1_10_does_not(self) -> None:
+        new = "Flags:\n      --page-ids string   Scopes to read\n      --slug string   The site domain.\n"
+        old = "Flags:\n      --slug string   The site domain.\n"
+        self.assertTrue(cli_environment.reads_page_scopes(new))
+        self.assertFalse(cli_environment.reads_page_scopes(old))
+        self.assertFalse(cli_environment.reads_page_scopes("Example:\n  --page-ids <pageId>,common\n"))
 
 
 class PlanNotesTests(unittest.TestCase):

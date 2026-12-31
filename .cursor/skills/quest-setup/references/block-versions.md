@@ -7,7 +7,7 @@ This file owns the block version. Checked 2026-11-15 against the CDN `default-da
 | Version | Use |
 |---|---|
 | `0.2.24` | The only version. Every new block is added on it, themed or not, and theme writes need a block saved on it. |
-| Shop Builder CLI `1.9.4` | Minimum; newer supported. |
+| Shop Builder CLI `1.11.0` | Minimum: the text reads pass `get-localization --page-ids`, which older CLIs don't have. Newer supported. |
 
 A block release means bumping this table and the gate's `QUESTS_VERSION` together.
 
